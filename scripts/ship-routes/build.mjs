@@ -31,6 +31,24 @@ const EDGES = [
   // the Belgian routes past Schouwenbank and Westpit
   [/^(Schouwenbank|Westpit|In the vicinity of Thornton)/, null],
 ]
+/**
+ * The clearways and recommended routes by a short English name (owner, 2026-12-30: named where we know it), shown after "Shipping route".
+ * null: the schemes there have none yet either (SCHEMES).
+ */
+const CLEARWAYS = {
+  'Aanbevolen route Nabij Breeveertien': 'near Breeveertien',
+  'Vrije Scheepvaartzone en voorzorgsgebied Maas naar Rijnveld': 'Maas – Rijnveld',
+  'Vrije Scheepvaartzone nabij De Ruyter': 'near De Ruyter',
+  'Vrije Scheepvaartzone nabij IJmuiden': 'near IJmuiden',
+  'Vrije Scheepvaartzone nabij Rijnveld': 'near Rijnveld',
+  'Vrije Scheepvaartzone van Maas Noord VSS naar Voorzorgsgebied oversteek IJmuiden': 'Maas North – IJmuiden',
+  'Vrije Scheepvaartzone van Maas Noord West VSS naar Rijnveld': 'Maas North-West – Rijnveld',
+  'Vrije Scheepvaartzone van Nabij Texel naar Vrije Scheepvaartzone Nabij IJmuiden': 'Off Texel – IJmuiden',
+  'Vrije Scheepvaartzone van nabij Texel VSS naar NHN': 'Off Texel – North Hinder North',
+  'Vrije Scheepvaartzone van nabij Texel VSS naar Noord Hinder Noord': 'Off Texel – North Hinder North',
+  'Vrije Scheepvaartzone van Noord Hinder Noord naar Rijnveld': 'North Hinder North – Rijnveld',
+  'Vrije Scheepvaartzone van Voorzorgsgebied Friesland naar Vlieland Noord VSS': null,
+}
 const ABROAD = ['Engeland', 'Belgie', 'Duitsland', 'Frankrijk', 'Noorwegen']
 
 /** The schemes' names on English charts. null: a scheme, but its name differs between the sources and has to be looked up on a chart first. */
@@ -77,8 +95,8 @@ const SCHEMES_ABROAD = {
   'TSS Sunk East': 'Sunk East',
   'TSS Sunk North': 'Sunk North',
   'TSS Sunk South': 'Sunk South',
-  // two-way routes, shown without a name
-  'Long Sand Head Two-way route': null,
+  // two-way routes; the French ones have only the name of all the measures there
+  'Long Sand Head Two-way route': 'Long Sand Head',
   "Mesures d'organisation du trafic dans les Bouches de Bonifacio": null,
   "Dispositif de Séparation du Trafic au large de l'Ile d'Ouessant": 'Off Ushant',
   'Dispositif de séparation du trafic au large des Casquets': 'Off Casquets',
@@ -87,14 +105,24 @@ const SCHEMES_ABROAD = {
   'Dispositif de séparation du trafic Dans le Pas de Calais et les eaux adjacentes': ([lon, lat]) => (lon < 2 ? 'Dover Strait' : lat > 51.6 ? 'North Hinder South' : lat < 51.4 ? 'At West Hinder' : null),
 }
 
+/** The British deep-water routes, as shown after "Deep-water route". */
+const DEEP_BRITISH = {
+  'Deep Water route west of the Hebrides': 'west of the Hebrides',
+  'Deep-water route from North Hinder to Indefatigable Bank': 'from North Hinder to Indefatigable Bank',
+  'Deep-water route from North Hinder to Off Brown Ridge': 'from North Hinder to Off Brown Ridge',
+  // the same water twice
+  'In the Dover Straits': 'in the Dover Strait',
+  'In the Strait of Dover and Adjacent Waters': 'in the Dover Strait',
+}
+
 /**
  * Dutch deep-water routes the British data does not have, each from the lines on its two sides; `from`: only north of there, where that data ends.
  * Not the approaches to the Scheldt (its two lines lie one behind the other, not opposite) nor the one to Europoort (one line only).
  */
 const DEEP = [
-  { sides: ['Diepwaterroute Brown Ridge westzijde 1', 'Diepwaterroute Brown Ridge oostzijde 1'] },
-  { sides: ['Diepwaterroute Botney Ground westzijde', 'Diepwaterroute Botney Ground oostzijde'], from: 53.3 },
-  { sides: ['Diepwaterroute Friesland noordzijde', 'Diepwaterroute Friesland zuidzijde'] },
+  { name: 'Brown Ridge', sides: ['Diepwaterroute Brown Ridge westzijde 1', 'Diepwaterroute Brown Ridge oostzijde 1'] },
+  { name: 'Botney Ground', sides: ['Diepwaterroute Botney Ground westzijde', 'Diepwaterroute Botney Ground oostzijde'], from: 53.3 },
+  { name: 'Friesland', sides: ['Diepwaterroute Friesland noordzijde', 'Diepwaterroute Friesland zuidzijde'] },
 ]
 
 async function read(url) {
@@ -122,7 +150,8 @@ const edges = active.flatMap((f) => {
   if (what === 'Vrije Scheepvaartzone nabij IJmuiden' && f.properties.entiteit === 'begrenzing') return []
   const rule = EDGES.find(([is]) => is.test(what))
   if (!rule) throw new Error(`Unknown line: "${what}" (${f.properties.systeem}, ${f.properties.gebied})`)
-  return rule[1] ? f.geometry.coordinates.map((line) => ({ type: rule[1], line: round(line) })) : []
+  if (rule[1] === 'shipping' && !(what in CLEARWAYS)) throw new Error(`Unknown clearway: "${what}"`)
+  return rule[1] ? f.geometry.coordinates.map((line) => ({ type: rule[1], name: CLEARWAYS[what] ?? null, line: round(line) })) : []
 })
 
 const zones = zoned.flatMap((f) => {
@@ -139,7 +168,7 @@ const abroad = (features, name, type = 'scheme') =>
     if (!(what in SCHEMES_ABROAD)) throw new Error(`Unknown scheme: "${what}"`)
     const scheme = SCHEMES_ABROAD[what]
     const middle = (rings) => [0, 1].map((k) => (Math.min(...rings[0].map((p) => p[k])) + Math.max(...rings[0].map((p) => p[k]))) / 2)
-    return scheme === undefined ? [] : polygons(f.geometry).map((rings) => ({ type, name: type === 'shipping' ? null : typeof scheme === 'function' ? scheme(middle(rings)) : scheme, rings }))
+    return scheme === undefined ? [] : polygons(f.geometry).map((rings) => ({ type, name: typeof scheme === 'function' ? scheme(middle(rings)) : scheme, rings }))
   })
 const inside = ([x, y], rings) => rings.flatMap((r) => r.slice(1).map((b, i) => [r[i], b])).filter(([a, b]) => a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]).length % 2 === 1
 /** Whether most of a polygon lies in others: of a grid of places in it, more than half do. */
@@ -150,7 +179,7 @@ const covered = ({ rings }, others) => {
   return places.filter((p) => others.some((o) => inside(p, o.rings))).length > places.length / 2
 }
 const known = abroad(british.filter((f) => /^Traffic Separation (Scheme Lanes|Zones)$/.test(f.properties.feature_ty)), 'inform')
-const areas = [...known, ...abroad(french.flat(), 'nom').filter((a) => !covered(a, known)), ...abroad(british.filter((f) => f.properties.feature_ty === 'Two-way Routes'), 'inform', 'shipping'), ...abroad(twoWay, 'nom', 'shipping')]
+const areas = [...known, ...abroad(french.flat(), 'nom').filter((a) => !covered(a, known)), ...abroad(british.filter((f) => f.properties.feature_ty === 'Two-way Routes'), 'inform', 'shipping'), ...abroad(twoWay, 'nom', 'shipping').map((a) => ({ ...a, name: null }))]
 if (known.length < 80 || areas.length === known.length) throw new Error(`Only ${known.length} British and ${areas.length - known.length} French areas`)
 
 const side = (what) => {
@@ -164,15 +193,19 @@ const cross = ([a, b], [c, d]) => left(a, b, c) * left(a, b, d) < 0 && left(c, d
 const tangled = (ring) => ring.slice(1).some((b, i) => ring.slice(1).some((d, j) => j > i + 1 && cross([ring[i], b], [ring[j], d])))
 const far = (a, b) => Math.hypot((a[0] - b[0]) * 0.6, a[1] - b[1])
 const deep = [
-  ...british.filter((f) => f.properties.feature_ty === 'Deep Water Route Part').flatMap((f) => polygons(f.geometry)),
-  ...DEEP.map(({ sides, from = -90 }) => {
+  ...british.filter((f) => f.properties.feature_ty === 'Deep Water Route Part').flatMap((f) => {
+    const what = f.properties.inform.trim()
+    if (!(what in DEEP_BRITISH)) throw new Error(`Unknown deep-water route: "${what}"`)
+    return polygons(f.geometry).map((rings) => ({ name: DEEP_BRITISH[what], rings }))
+  }),
+  ...DEEP.map(({ name, sides, from = -90 }) => {
     const [a, b] = sides.map((s) => side(s).filter(([, lat]) => lat >= from))
     if (a.length < 2 || b.length < 2) throw new Error(`${sides[0]}: too short`)
     // up one side and down the other
     const ring = [...a, ...(far(a.at(-1), b[0]) < far(a.at(-1), b.at(-1)) ? b : b.toReversed())]
     const closed = [...ring, ring[0]]
     if (tangled(closed)) throw new Error(`${sides[0]}: not the two sides of one route`)
-    return [closed]
+    return { name, rings: [closed] }
   }),
 ]
 if (deep.length < 10) throw new Error(`Only ${deep.length} deep-water routes`)

@@ -51,6 +51,13 @@ function nameOf(raw: unknown): string | null {
   return name ? (NAMES[name.toLowerCase()] ?? name.slice(0, 80)) : null
 }
 
+/** A two-way, recommended or deep-water route's name as it follows "Shipping route" and "Deep-water route". */
+const routeNameOf = (raw: unknown): string | null =>
+  nameOf(raw)
+    ?.replace(/^Recommended track /i, '')
+    .replace(/^off gotland island$/i, 'off Gotland')
+    .replace(/^(Off|Between|In|At|[A-Z][a-z-]+ of)\b/, (w) => w.toLowerCase()) ?? null
+
 /** What HELCOM answered as areas; throws when that is not what it was. */
 export function parseHelcom(body: unknown): ShipRoutes {
   const features = (body as { features?: unknown }).features
@@ -64,8 +71,8 @@ export function parseHelcom(body: unknown): ShipRoutes {
       // one lane off Falsterbo has none there (2026)
       if (!rings.length) continue
       if (!rings.every((r) => r.length > 3 && r.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])))) throw new Error('HELCOM: an area without a shape')
-      if (type === 'deep') routes.deep.push(rings)
-      else routes.areas.push({ type, name: type === 'scheme' ? nameOf(f.properties?.Name) : null, rings })
+      if (type === 'deep') routes.deep.push({ name: routeNameOf(f.properties?.Name), rings })
+      else routes.areas.push({ type, name: (type === 'scheme' ? nameOf : routeNameOf)(f.properties?.Name), rings })
     }
   }
   if (!routes.areas.length) throw new Error('HELCOM: no lanes')

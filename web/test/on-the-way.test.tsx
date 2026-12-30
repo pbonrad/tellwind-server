@@ -292,8 +292,8 @@ describe('depths and rocks along a planned route (0.33)', () => {
   })
 
   it('ships\' routes by what they are, a scheme by its name where it is sure', () => {
-    show({ ...shoals([]), lanes: [lanes('shipping', null, '41'), lanes('deep', null, '42'), lanes('scheme', 'Off Texel', '43'), lanes('scheme', null, '44')] }, 'route')
-    for (const title of ['Shipping route', 'Deep-water route', 'Off Texel TSS', 'Traffic lanes']) expect(text()).toContain(`${title}For 10.0 nm`)
+    show({ ...shoals([]), lanes: [lanes('shipping', null, '41'), lanes('deep', null, '42'), lanes('scheme', 'Off Texel', '43'), lanes('scheme', null, '44'), lanes(null, null, '47'), lanes('shipping', 'near IJmuiden', '45'), lanes('deep', 'Brown Ridge', '46')] }, 'route')
+    for (const title of ['Shipping route', 'Deep-water route', 'Traffic separation schemeOff Texel', 'Traffic separation scheme', 'Traffic lanes', 'Shipping routeNear IJmuiden', 'Deep-water routeBrown Ridge']) expect(text()).toContain(`${title}For 10.0 nm`)
   })
 
   it('several rocks are one row with the nearest; one without a mapped depth says none', () => {

@@ -837,8 +837,8 @@ Good to know:
 - **Crosses a breakwater:** a red warning, with each place in the list, where a planned route crosses a breakwater, mole, groyne or
   training wall mapped in OpenStreetMap, also while you draw and in the routes list. Depth surveys often don't show them, and some
   lie just under water. Piers are not checked. No entry does not mean clear.
-- **Ships' routes:** the list shows where a planned route crosses them, and for how long: a traffic separation scheme by its name where that is sure (*Off Texel TSS*),
-  a *Shipping route* (a clearway, recommended or two-way route, no separation scheme) and a *Deep-water route*. *Traffic lanes* are lanes mapped in OpenStreetMap of which nothing more is known.
+- **Ships' routes:** the list shows where a planned route crosses them, and for how long: a *Traffic separation scheme*,
+  a *Shipping route* (a clearway, recommended or two-way route, no separation scheme) and a *Deep-water route*, with its name below where that is sure (*Off Texel*, *Near IJmuiden*, *Brown Ridge*). The names of Dutch clearways are short English versions of the official descriptions. *Traffic lanes* are lanes mapped in OpenStreetMap of which nothing more is known.
   What a lane is comes from official data, so far for Dutch, British and French waters (in the image) and the Baltic (fetched, see *Privacy*); elsewhere it stays *Traffic lanes*. No entry does not mean that there are none: check the chart.
   Sources: Rijkswaterstaat (CC0); Shom, *Dispositifs de séparation du trafic* ([Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)); UK Hydrographic Office: contains public sector information, licensed under the
   [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/), from the UK Hydrographic Office.

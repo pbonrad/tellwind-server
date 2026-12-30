@@ -4546,9 +4546,9 @@ components:
           type: [string, 'null']
           enum: [scheme, shipping, deep, null]
           description: >-
-            scheme: a traffic separation scheme; shipping: a clearway or recommended route, no scheme; deep: a deep-water route. null: lanes on
+            scheme: a traffic separation scheme; shipping: a clearway, recommended or two-way route, no scheme; deep: a deep-water route. null: lanes on
             OpenStreetMap that no official data tells more about.
-        name: { type: [string, 'null'], description: "The scheme's name without \"TSS\" (\"Off Texel\"); null: not known, or several meet there." }
+        name: { type: [string, 'null'], description: "The scheme's name without \"TSS\" (\"Off Texel\"), or the route's as it follows \"Shipping route\" and \"Deep-water route\" (\"near IJmuiden\", 0.41); null: not known, or several meet there." }
 
     RouteBreakwater:
       type: object

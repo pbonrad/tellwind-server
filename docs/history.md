@@ -614,12 +614,15 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Baltic next. One title "Shipping route" for clearways and recommended routes, a scheme by its name, deep-water routes listed ("we have good data"), suggested routes unchanged.
 - The Baltic (owner, 2026-12-30): the server fetches HELCOM's list, non-commercial, as nothing open covers the Belts, the Sound and the Kadetrinne. Two-way routes are listed as "Shipping route" too.
   Checked with some 1,200 made-up crossings of every lane from Ireland and Ushant to the German Bight. OpenStreetMap carries North Hinder North and Off Vlieland on beyond their ends; there the official data goes first.
+- Shipping routes and deep-water routes by name wherever the official data has one (owner, 2026-12-30: "why not name it in case we know it"; replaces the title alone): clearways by short English names of our own, made from the
+  Dutch descriptions. None where the edges disagree, nor at Ushant and Bonifacio, where the data has only the name of all the measures there.
+  The name stands smaller on a line of its own below what it is, for schemes too ("Traffic separation scheme", also where the name is not sure; owner, same day).
 - AI assistants (owner, 2026-12-30): an MCP connection that reads the status and the tracks; no statistics, nothing that changes anything. Place names only, no coordinates, as they would go to the assistant's
   provider. A key of its own, not the widget's: it reads more. No OAuth: Claude accepts an API key; assistants that insist on a login are left out.
-
-## Phases
 - Clock times in notifications (owner, 2026-12-30; replaces "in about 5 hours" of 0.31.0): a push service may hold a message for hours, and "arrived" and "left" never said when. The server sends the moment and each device
   writes it in its own time zone; ntfy and Apprise need `NOTIFY_TIME_ZONE`, else they keep the relative times. The weekday on another day, never "tomorrow". A weather warning also expires at the push service once its worst time is over.
+
+## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
 (+ weather recording) · 4 read API, login, live dashboard events · 5 trips, sharing, settings, merge/delete
 tracks, exports + imports (GPX, Tellwind JSON, maybe CSV; undoable per import), statistics · 6 web app.

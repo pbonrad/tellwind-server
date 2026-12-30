@@ -140,7 +140,7 @@ export interface BreakwaterDto {
 }
 
 /** Where a planned route lies in an area with entry prohibited (`closed`) or restricted (`limited`), 0.33. */
-/** What ships' route it is: null = lanes only OpenStreetMap knows. `name`: a scheme's, where it is sure. */
+/** What ships' route it is: null = lanes only OpenStreetMap knows. `name`: where it is sure. */
 export interface LanesDto extends LandDto, ShipRoute {}
 
 export interface AreaDto extends LandDto {

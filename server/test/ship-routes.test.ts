@@ -6,7 +6,7 @@ type Place = [number, number]
 const upright = (lon: number): Place[] => [[lon, 52.8], [lon, 53.2]]
 const box = (west: number, east: number, south = 52.8, north = 53.2): Place[][] => [[[west, south], [east, south], [east, north], [west, north], [west, south]]]
 const official = (o: Partial<ShipRoutes>): ShipRoutes => ({ edges: [], zones: [], areas: [], deep: [], ...o })
-const edge = (type: 'scheme' | 'shipping', line: Place[]) => ({ type, line })
+const edge = (type: 'scheme' | 'shipping', line: Place[], name: string | null = null) => ({ type, name, line })
 /** Between 4.0° and 4.1° E, its lane in the middle. */
 const at = (o: Partial<ShipRoutes>) => shipRouteAt({ middle: [4.05, 53], line: [[4, 53], [4.1, 53]] }, [upright(4.05)], official(o))
 
@@ -15,6 +15,16 @@ describe('what lanes are', () => {
     const clearway = { type: 'shipping', name: null }
     expect(at({ edges: [edge('shipping', upright(4.001)), edge('shipping', upright(4.099))] })).toEqual(clearway)
     expect(at({ edges: [edge('shipping', upright(4.099))] })).toEqual(clearway)
+  })
+
+  it('a clearway by the name both edges share, or the only edge has, never one of two', () => {
+    const name = (...edges: [lon: number, name: string | null][]) => at({ edges: edges.map(([lon, n]) => edge('shipping', upright(lon), n)) })
+    expect(name([4, 'near IJmuiden'], [4.1, 'near IJmuiden'])).toEqual({ type: 'shipping', name: 'near IJmuiden' })
+    expect(name([4, 'near IJmuiden']).name).toBe('near IJmuiden')
+    expect(name([4, 'near IJmuiden'], [4.001, 'near Rijnveld'], [4.1, 'near IJmuiden']).name).toBe('near IJmuiden')
+    expect(name([4, 'near IJmuiden'], [4.1, 'near Rijnveld'])).toEqual({ type: 'shipping', name: null })
+    expect(name([4, 'near IJmuiden'], [4.1, null]).name).toBeNull()
+    expect(name([4, 'near IJmuiden'], [4.001, 'near Rijnveld']).name).toBeNull()
   })
 
   it('not known where the ends disagree, nothing is near, or a line only crosses there', () => {
@@ -43,6 +53,7 @@ describe('what lanes are', () => {
     expect(at({ areas: [area('Off Casquets', 4, 4.09), area('Sunk East', 4.095, 4.2)] })).toEqual({ type: 'scheme', name: 'Off Casquets' })
     // two-way routes
     expect(at({ areas: [area(null, 4, 4.1, 'shipping')] })).toEqual({ type: 'shipping', name: null })
+    expect(at({ areas: [area('Long Sand Head', 4, 4.1, 'shipping')] })).toEqual({ type: 'shipping', name: 'Long Sand Head' })
     expect(at({ areas: [area('Off Casquets', 4, 4.05), area('Sunk East', 4.05, 4.2)] })).toEqual({ type: 'scheme', name: null })
   })
 
@@ -59,7 +70,7 @@ describe('deep-water routes', () => {
   const line: Place[] = [[3, 53], [5, 53]]
   const degree = 67_114
   const lane = (west: number, east: number): Stretch => ({ type: 'shipping', name: null, from: (west - 3) * degree, to: (east - 3) * degree, middle: [(west + east) / 2, 53], line: [[west, 53], [east, 53]] })
-  const found = (lanes: Stretch[], deep: Place[][][], l = line) => withOfficial(l, lanes, official({ deep })).map((s) => [s.type, Math.round((s.from / degree + 3) * 100) / 100, Math.round((s.to / degree + 3) * 100) / 100])
+  const found = (lanes: Stretch[], deep: Place[][][], l = line) => withOfficial(l, lanes, official({ deep: deep.map((rings) => ({ name: null, rings })) })).map((s) => [s.type, Math.round((s.from / degree + 3) * 100) / 100, Math.round((s.to / degree + 3) * 100) / 100])
 
   it('are entries between the lanes, in order along the route, also where there are no lanes', () => {
     expect(found([lane(3.1, 3.2), lane(4.5, 4.6)], [box(4, 4.1)])).toEqual([['shipping', 3.1, 3.2], ['deep', 4, 4.1], ['shipping', 4.5, 4.6]])
@@ -70,6 +81,12 @@ describe('deep-water routes', () => {
   it('parts that touch, or listed twice, are one', () => {
     expect(found([], [box(4, 4.1), box(4.1, 4.2), box(4, 4.1)])).toEqual([['deep', 4, 4.2]])
     expect(found([], [box(4, 4.1), box(4.2, 4.3)])).toHaveLength(2)
+  })
+
+  it('have a name where all their parts have the same', () => {
+    const names = (...parts: [string | null, number, number][]) => withOfficial(line, [], official({ deep: parts.map(([name, west, east]) => ({ name, rings: box(west, east) })) })).map((s) => s.name)
+    expect(names(['Brown Ridge', 4, 4.1], ['Brown Ridge', 4.1, 4.2], ['Friesland', 4.5, 4.6])).toEqual(['Brown Ridge', 'Friesland'])
+    expect(names(['Brown Ridge', 4, 4.1], ['Friesland', 4.1, 4.2])).toEqual([null])
   })
 
   it('go before a lane in the same water', () => {
@@ -97,10 +114,12 @@ describe('the official data in the image', () => {
     const line: Place[] = [[3.06346, 52.42407], [2.95089, 52.42609], [2.83547, 52.4624], [2.73258, 52.46436], [2.59873, 52.46326], [1.79956, 52.44357]]
     const deep = withOfficial(line, [])
     expect(deep.map((d) => [d.type, Math.round((d.to - d.from) / 185.2) / 10])).toEqual([['deep', 4.8], ['deep', 4.9]])
+    expect(deep.map((d) => d.name)).toEqual(['from North Hinder to Off Brown Ridge', 'from North Hinder to Indefatigable Bank'])
     const { edges, zones, areas } = shipRoutes()
     expect(edges.length).toBeGreaterThan(50)
     expect(new Set(edges.map((e) => e.type))).toEqual(new Set(['scheme', 'shipping']))
     expect(zones.map((z) => z.name)).toContain('Off Texel')
+    expect(edges.map((e) => e.name)).toContain('near IJmuiden')
     const names = areas.map((a) => a.name)
     for (const name of ['Dover Strait', 'Off Casquets', 'Off Ushant', 'Corsica Channel']) expect(names).toContain(name)
   })

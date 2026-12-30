@@ -1313,9 +1313,9 @@ export type RouteLanes = {
   position: Position
   /** The stretch's line, [longitude, latitude]. */
   line: number[][]
-  /** scheme: a traffic separation scheme; shipping: a clearway or recommended route, no scheme; deep: a deep-water route. null: lanes on OpenStreetMap that no official data tells more about. */
+  /** scheme: a traffic separation scheme; shipping: a clearway, recommended or two-way route, no scheme; deep: a deep-water route. null: lanes on OpenStreetMap that no official data tells more about. */
   type: "scheme" | "shipping" | "deep" | null
-  /** The scheme's name without "TSS" ("Off Texel"); null: not known, or several meet there. */
+  /** The scheme's name without "TSS" ("Off Texel"), or the route's as it follows "Shipping route" and "Deep-water route" ("near IJmuiden", 0.41); null: not known, or several meet there. */
   name: string | null
 }
 

@@ -84,7 +84,7 @@ const nameOf = (item: Item): string => {
   if (item.kind === 'land') return t('way.land')
   if (item.kind === 'breakwater') return t('way.breakwater')
   if (item.kind === 'area') return t(`way.area.${goneRound(item) ?? item.entry}`)
-  if (item.kind === 'lanes') return item.type === 'scheme' && item.name ? t('way.lanes.scheme', { name: item.name }) : item.type === 'shipping' || item.type === 'deep' ? t(`way.lanes.${item.type}`) : t('way.lanes')
+  if (item.kind === 'lanes') return !item.type ? t('way.lanes') : item.name ? t(`way.lanes.${item.type}.named`, { name: item.name }) : t(`way.lanes.${item.type}`)
   if (item.kind === 'depth') return t(item.tide !== undefined ? 'way.depth.tide' : item.unsure ? 'way.depth.unsure' : item.tight ? 'way.depth.tight' : 'way.depth.shallow')
   if (item.kind === 'rock') return item.name ?? rockName(item)
   return item.name ?? t(UNNAMED[item.kind])
@@ -105,6 +105,15 @@ const iconOf = (item: Item): IconName => (item.kind === 'bridge' && item.opens ?
 
 /** A border: each country's flag before its name, "🇩🇰 Denmark → 🇩🇪 Germany", as in the track lists. */
 function Name({ item }: { item: Item }) {
+  // a ships' route's name is smaller, on a line of its own (owner, 2026-12-30)
+  if (item.kind === 'lanes' && item.name && item.type) {
+    return (
+      <>
+        {t(`way.lanes.${item.type}`)}
+        <span className="way-route-name">{item.name[0]!.toUpperCase() + item.name.slice(1)}</span>
+      </>
+    )
+  }
   if (item.kind !== 'border') return <>{nameOf(item)}</>
   return (
     <span className="way-border">

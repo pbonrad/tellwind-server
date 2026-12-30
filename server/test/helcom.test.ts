@@ -20,9 +20,9 @@ const answer = (...named: [name: string | null, zone: string][]) => ({
 
 describe('what HELCOM answers', () => {
   it('becomes schemes by name, two-way and recommended routes, and deep-water routes', () => {
-    const { areas, deep, edges, zones } = parseHelcom(answer(['Off Falsterbo Part 2', 'Traffic lane'], ['In the Sound Part', 'Traffic separation zone'], ['Noraa Kvarken', 'Traffic lane '], [' ', 'Traffic lane'], ['Salvorev', 'Two-way route'], ['GD and NP', 'Recommended route'], ['North-east of Gedser', 'Deep-water route']))
-    expect(areas.map((a) => [a.type, a.name])).toEqual([['scheme', 'Off Falsterborev'], ['scheme', 'In the Sound'], ['scheme', 'Norra Kvarken'], ['scheme', null], ['shipping', null], ['shipping', null]])
-    expect(deep).toHaveLength(1)
+    const { areas, deep, edges, zones } = parseHelcom(answer(['Off Falsterbo Part 2', 'Traffic lane'], ['In the Sound Part', 'Traffic separation zone'], ['Noraa Kvarken', 'Traffic lane '], [' ', 'Traffic lane'], ['Salvorev', 'Two-way route'], ['Recommended track between GD and NP buoys', 'Recommended route'], ['North-east of Gedser', 'Deep-water route'], ['Off Gotland Island', 'Deep-water route'], ['South Åland Sea', 'Deep-water route'], [' ', 'Deep-water route']))
+    expect(areas.map((a) => [a.type, a.name])).toEqual([['scheme', 'Off Falsterborev'], ['scheme', 'In the Sound'], ['scheme', 'Norra Kvarken'], ['scheme', null], ['shipping', 'Salvorev'], ['shipping', 'between GD and NP buoys']])
+    expect(deep.map((d) => d.name)).toEqual(['north-east of Gedser', 'off Gotland', 'South Åland Sea', null])
     expect([edges, zones]).toEqual([[], []])
   })
 

@@ -1319,6 +1319,12 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.way-route-name {
+  /* a ships' route's name under what it is */
+  display: block;
+  font-size: 0.9em;
+  font-weight: 400;
+}
 .way-border {
   /* a border (0.23): each flag before its country's name, on one line where it fits */
   display: inline-flex;
