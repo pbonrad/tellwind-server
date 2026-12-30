@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../src/api/client.ts'
 import type { CurrentPlace } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
-import { areaOf, CurrentPanel } from '../src/map/CurrentArrows.tsx'
+import { areaOf, CurrentPanel, symbol } from '../src/map/CurrentArrows.tsx'
 import { alongDay, apartAt, arrowsThatFit, directionOf, flowAt, tideAt, tideOnly } from '../src/map/currentArrows.ts'
 import { keepAsking } from '../src/map/keepAsking.ts'
 import { midnight } from '../src/map/tideCurve.ts'
@@ -139,6 +139,13 @@ describe('the Current chart', () => {
     expect(y['current:rough']!.map((v) => v !== null)).toEqual([false, true, true, true])
     expect(weatherChartData(rows([false, false])).y['current:rough']).toBeUndefined()
   })
+})
+
+it('an arrow by the tide alone is paler, its outline the same', () => {
+  const [forecast, tide] = [symbol([1, 0], 2, false), symbol([1, 0], 2, true)]
+  expect(forecast).toContain('fill="#257de0"')
+  expect(tide).toContain('fill="#8fc0f0"')
+  for (const s of [forecast, tide]) expect(s).toContain('stroke="#0b5cad" stroke-width="2" stroke-linejoin="round"/>')
 })
 
 it('the arrows are asked for again while the server is away, not when the answer stays the same', () => {

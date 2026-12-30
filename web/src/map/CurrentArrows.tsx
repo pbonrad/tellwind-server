@@ -52,8 +52,8 @@ function onWater(map: MapLibreMap, p: { x: number; y: number }): boolean {
 const ARROW = 'M0-19L11-5H5.5V19H-5.5V-5H-11Z'
 let clips = 0
 
-/** In the map's own colours, so the same in dark mode. */
-function symbol(flow: [number, number] | null, strongest: number, dashed: boolean): string {
+/** In the map's own colours, so the same in dark mode; paler by the tide alone (owner's decision 2026-12-30, dashed before). */
+export function symbol(flow: [number, number] | null, strongest: number, tide: boolean): string {
   if (!flow) return ''
   const speed = speedOf(flow)
   if (speed < SLACK) return '<svg viewBox="-24 -24 48 48" aria-hidden="true"><rect x="-9" y="-3" width="18" height="6" rx="3" fill="#0b5cad" stroke="#fff" stroke-width="2"/></svg>'
@@ -63,8 +63,8 @@ function symbol(flow: [number, number] | null, strongest: number, dashed: boolea
   return (
     `<svg viewBox="-24 -24 48 48" aria-hidden="true"><g transform="rotate(${Math.round((direction * 180) / Math.PI)})">` +
     `<path d="${ARROW}" fill="#fff" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><clipPath id="${id}"><path d="${ARROW}"/></clipPath>` +
-    `<rect x="-12" y="${(19 - 38 * share).toFixed(1)}" width="24" height="40" fill="#257de0" clip-path="url(#${id})"/>` +
-    `<path d="${ARROW}" fill="none" stroke="#0b5cad" stroke-width="2" stroke-linejoin="round"${dashed ? ' stroke-dasharray="3.5 2.5"' : ''}/></g></svg>`
+    `<rect x="-12" y="${(19 - 38 * share).toFixed(1)}" width="24" height="40" fill="${tide ? '#8fc0f0' : '#257de0'}" clip-path="url(#${id})"/>` +
+    `<path d="${ARROW}" fill="none" stroke="#0b5cad" stroke-width="2" stroke-linejoin="round"/></g></svg>`
   )
 }
 

@@ -23,6 +23,7 @@ import { TidalConstants } from './currents/constants.ts'
 import { CurrentForecast } from './currents/forecast.ts'
 import { currentMap } from './currents/map.ts'
 import { rijkswaterstaat } from './currents/matroos.ts'
+import { TidalAtlas } from './currents/atlas.ts'
 import { bsh } from './currents/bsh.ts'
 import { loadConstants, readyMade } from './currents/ready-made.ts'
 import { CurrentWeather } from './currents/service.ts'
@@ -57,7 +58,7 @@ const tides = {
   water: lakes && ((lat: number, lon: number) => lakes.at(lat, lon)),
   log: { warn: (obj: object, msg: string) => app.log.warn(obj, msg) },
 }
-// its currents by Rijkswaterstaat's and BSH's where they reach (currents/; BSH first: Rijkswaterstaat's blocks go up to 10° E, where it has none); what was worked out before they arrived is worked out again
+// its currents by Rijkswaterstaat's and BSH's where they reach (currents/; BSH first: Rijkswaterstaat's blocks go up to 10° E, where it has none), from the Channel Islands to Brest by Shom's atlas; what was worked out before they arrived is worked out again
 const currentsArrived = () => {
   routeForecasts?.forget()
   app.live.notifyAll()
@@ -67,6 +68,8 @@ const currents =
     ? {
         forecast: new CurrentForecast({ pool, sources: [readyMade(), bsh(), rijkswaterstaat()], onStored: currentsArrived, log: tides.log }),
         constants: new TidalConstants({ pool, load: loadConstants, onStored: currentsArrived, log: tides.log }),
+        // high water comes from the tide gauges
+        ...(gauges ? { atlas: new TidalAtlas({ gauges, onStored: currentsArrived, log: tides.log }) } : {}),
       }
     : undefined
 const withCurrents = openMeteo && currents ? new CurrentWeather(openMeteo, { ...currents, ...tides }) : openMeteo
@@ -89,7 +92,7 @@ const suggester =
 const shared = { ...(depths ? { depths } : {}), ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
 const waterLevels: LevelsAt | undefined = levels ? (...at) => levels.at(...at) : config.simulatedWeather && config.tidesEnabled ? simulatedLevels : undefined
 const tideMap = gauges && levels ? { gauges, wind: levels.wind.bind(levels) } : config.simulatedWeather && config.tidesEnabled ? { gauges: simulatedGauges } : undefined
-const arrows = currents ? currentMap(currents.forecast, currents.constants) : config.simulatedWeather && config.currentsEnabled ? simulatedCurrents : undefined
+const arrows = currents ? currentMap(currents.forecast, currents.constants, currents.atlas) : config.simulatedWeather && config.currentsEnabled ? simulatedCurrents : undefined
 const app = buildApp({ config, pool, setup, ...(tideMap ? { tideMap } : {}), ...(arrows ? { currentMap: arrows } : {}), ...(waterLevels ? { waterLevels } : {}), onIngested: () => worker?.kick(), ...external, ...shared, ...(seamapTiles ? { seamapTiles } : {}), ...(suggester ? { suggester } : {}), ...(registers ? { registers } : {}) })
 app.live.start()
 

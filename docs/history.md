@@ -621,6 +621,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   provider. A key of its own, not the widget's: it reads more. No OAuth: Claude accepts an API key; assistants that insist on a login are left out.
 - Clock times in notifications (owner, 2026-12-30; replaces "in about 5 hours" of 0.31.0): a push service may hold a message for hours, and "arrived" and "left" never said when. The server sends the moment and each device
   writes it in its own time zone; ntfy and Apprise need `NOTIFY_TIME_ZONE`, else they keep the relative times. The weekday on another day, never "tomorrow". A weather warning also expires at the push service once its worst time is over.
+- Currents from the Channel Islands to Brest and off the English coast west of 2° W from the French Shom's tidal atlas (2026-12-30), kept in the repository (about 4 MB, owner). Compared with ships and drifting buoys first; Biscay did not
+  pass and is not in it. The tide alone: no share of the wind added (owner, after seeing passages before and after; Open-Meteo's adds about 2 % of it).
+  Arrows by the tide alone are paler with the usual outline, no longer dashed (owner's choice of three): off France all of them are.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
