@@ -616,9 +616,15 @@ Decided and built 2026-12-29 and 2026-12-30.
 - *On the way* says what ships' lanes are: a scheme by its name, a shipping route or a deep-water route, in Dutch, British and French waters and the Baltic.
 - A website.
 
-## Ask an AI about the boat (tellwind-server)
+## Ask an AI about the boat, currents in France and for a week in Germany - Release 0.41.0 (tellwind-server)
 
-Decided and built 2026-12-30, for the release after 0.40.0. An MCP connection for Claude and other assistants: the boat's status and its tracks, read-only, place names only.
+Decided and built 2026-12-30.
+
+- An MCP connection for Claude and other assistants: the boat's status and its tracks, read-only, place names only.
+- Tidal currents for any day from the Channel Islands to Brest and off the English coast west of 2° W (Shom's atlas), and along the German North Sea coast after the 48-hour forecast.
+- Shipping routes and deep-water routes by name; clock times in notifications.
+
+Open: Holland's coast and the eastern Channel after 48 hours, the waters around Sylt.
 
 Later, if wanted: statistics per year, planned routes with their weather, a login with OAuth for assistants that don't take a key.
 
