@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { searchesAtOnce, Suggester, type SuggesterOptions } from '../src/routing/suggester.ts'
+import { searchesAtOnce, Suggester, type SuggestJob, type SuggesterOptions } from '../src/routing/suggester.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, TEST_DATABASE_URL, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
@@ -26,7 +26,22 @@ const start = async (opts: Partial<SuggesterOptions> = {}, wayCheckMs = 30_000, 
   running.push(app, suggester)
   const cookie = await login(url, pool)
   const ask = (from = KORNWERDERZAND, to = SOUTH) => call(url, PATH, { method: 'POST', cookie, params: { boatId }, body: { from: place(from), to: place(to) } })
-  return { url, cookie, ask, suggester }
+  /** Again until it is done, as the web app does: after a second it answers with each new line. */
+  const askOut = async (from = KORNWERDERZAND, to = SOUTH) => {
+    for (;;) {
+      const res = await ask(from, to)
+      if ((res.body as Answer).status !== 'pending') return res
+    }
+  }
+  return { url, cookie, ask, askOut, suggester }
+}
+
+/** Asked again until it is done. */
+const done = async (suggester: Suggester, job: SuggestJob) => {
+  for (;;) {
+    const found = await suggester.ask(job, 30_000)
+    if (found === 'busy' || !('pending' in found)) return found
+  }
 }
 
 beforeAll(async () => {
@@ -43,8 +58,8 @@ afterEach(async () => {
 
 describe('suggested routes: API and thread (0.33)', () => {
   it('a route between two places in open water, from exactly there to exactly there, with its depths', async () => {
-    const { ask, url, cookie } = await start()
-    const res = await ask()
+    const { askOut, url, cookie } = await start()
+    const res = await askOut()
     const found = res.body as Answer
     expect(res.status).toBe(200)
     expect(found).toMatchObject({ status: 'ok', draft: 1.9, moved: { start: 0, end: 0 } })
@@ -62,23 +77,43 @@ describe('suggested routes: API and thread (0.33)', () => {
   it('through the lock and under the bridge that opens at Kornwerderzand; a boat without a height is told so (0.34)', async () => {
     const north: [number, number] = [5.333, 53.0795]
     await pool.query(`UPDATE boats SET details = '{"draft": 1.9, "airHeight": 17, "beam": 3.8}' WHERE id = $1`, [boatId])
-    const { ask } = await start()
-    const found = (await ask(north, SOUTH)).body as { airHeight: number | null; blockers: unknown[]; routes: { coordinates: number[][]; passes: { locks: { name: string }[]; bridges: { name: string; verdict: string }[] } }[] }
+    const { askOut } = await start()
+    const found = (await askOut(north, SOUTH)).body as { airHeight: number | null; blockers: unknown[]; routes: { coordinates: number[][]; passes: { locks: { name: string }[]; bridges: { name: string; verdict: string }[] } }[] }
     expect(found).toMatchObject({ airHeight: 17, blockers: [] })
     expect(found.routes[0]!.passes.locks).toHaveLength(1)
     expect(found.routes[0]!.passes.bridges).toMatchObject([{ name: expect.stringContaining('Kornwerderzand'), verdict: 'mustOpen', clearance: 5.15 }])
     // the canal's line without a point every few metres
     expect(found.routes[0]!.coordinates.length).toBeLessThan(60)
     await pool.query(`UPDATE boats SET details = '{"draft": 1.9}' WHERE id = $1`, [boatId])
-    expect((await ask(north, SOUTH)).body).toMatchObject({ airHeight: null, routes: [{ passes: { bridges: [] } }] })
+    expect((await askOut(north, SOUTH)).body).toMatchObject({ airHeight: null, routes: [{ passes: { bridges: [] } }] })
   })
 
   it('one still searching answers pending; asked again it goes on instead of starting anew', async () => {
     const { ask, suggester } = await start({}, 1)
     expect((await ask()).body).toMatchObject({ status: 'pending', routes: [] })
-    const found = await suggester.ask({ from: KORNWERDERZAND, to: SOUTH, draft: 1.9, airHeight: null, beam: null, speed: 2.5 }, 30_000)
+    const found = await done(suggester, { from: KORNWERDERZAND, to: SOUTH, draft: 1.9, airHeight: null, beam: null, speed: 2.5 })
     expect(found).toMatchObject({ status: 'ok' })
     expect((await ask()).body).toMatchObject({ status: 'ok' })
+  })
+
+  it('one search says the way it has so far, before it is done (owner, 2026-12-31)', async () => {
+    const { ask } = await start({}, 30_000)
+    const seen: { step: string; line: number[][] | null }[] = []
+    let found: Answer & { progress: (typeof seen)[number] | null }
+    // through the lock: more than one round of searching, and longer than the first second without an answer
+    const north: [number, number] = [5.333, 53.0795]
+    do {
+      found = (await ask(north, SOUTH)).body as typeof found
+      if (found.progress) seen.push(found.progress)
+    } while (found.status === 'pending')
+    expect(found).toMatchObject({ status: 'ok', progress: null })
+    expect(seen.length).toBeGreaterThan(0)
+    for (const { step, line } of seen) {
+      expect(step).toBe('search')
+      // the way the route goes, not the one it was looked for
+      expect(line!.at(-1)).toEqual(SOUTH)
+      expect(line![0]).toEqual(found.routes[0]!.coordinates[0])
+    }
   })
 
   it('needs the draft, two places and the switch; strangers get nothing', async () => {
@@ -108,7 +143,7 @@ describe('suggested routes: API and thread (0.33)', () => {
     expect(first).toEqual([...Array.from({ length: 6 }, () => ({ pending: null })), 'busy'])
     await new Promise((resolve) => setTimeout(resolve, 400))
     // all forgotten: this one's turn comes at once
-    expect(await suggester.ask(job(6), 10_000)).toMatchObject({ status: 'ok' })
+    expect(await done(suggester, job(6))).toMatchObject({ status: 'ok' })
   })
 
   it('a passage too long for one search is worked out in parts and says how far it is', async () => {
@@ -117,8 +152,7 @@ describe('suggested routes: API and thread (0.33)', () => {
     expect((await ask()).body).toMatchObject({ status: 'pending', progress: { step: 'plan', done: 0, of: 1, line: null }, routes: [] })
     const job = { from: KORNWERDERZAND, to: SOUTH, draft: 1.9, airHeight: null, beam: null, speed: 2.5 }
     // another search goes before parts still waiting
-    const other = await suggester.ask({ ...job, to: [5.3, 52.985] }, 30_000)
-    expect(other).not.toBe('busy')
+    expect(await done(suggester, { ...job, to: [5.3, 52.985] })).toMatchObject({ status: 'ok' })
     const again = await start({ mostCells: 1000 })
     const steps: string[] = []
     const lines: number[][][] = []
@@ -148,8 +182,8 @@ describe('suggested routes: API and thread (0.33)', () => {
   it('under `node --watch` (npm run dev), where Node sends messages of its own from the thread', async () => {
     process.env.WATCH_REPORT_DEPENDENCIES = '1' // what --watch sets
     try {
-      const { ask } = await start()
-      expect(await ask()).toMatchObject({ status: 200, body: { status: 'ok' } })
+      const { askOut } = await start()
+      expect(await askOut()).toMatchObject({ status: 200, body: { status: 'ok' } })
     } finally {
       delete process.env.WATCH_REPORT_DEPENDENCIES
     }

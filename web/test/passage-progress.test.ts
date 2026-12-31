@@ -8,6 +8,10 @@ describe('how far a suggestion is', () => {
   it('one search has nothing to count', () => {
     expect(sailedOf(at(null))).toBeNull()
     expect(progressText(at(null))).toBe('Looking for a way…')
+    // nor once it has a line
+    const search = at({ step: 'search', done: 0, of: 1, place: null })
+    expect(sailedOf(search)).toBeNull()
+    expect(progressText(search)).toBe('Looking for a way…')
   })
   it('the boat never goes back from step to step, nor arrives before the route is there', () => {
     const steps = [at({ step: 'plan', done: 0, of: 1, place: null }), ...[0, 1, 2, 3].map((done) => at({ step: 'parts', done, of: 3, place: null })), at({ step: 'smoothing', done: 0, of: 2, place: null }), at({ step: 'smoothing', done: 2, of: 2, place: null }), at({ step: 'depths', done: 0, of: 1, place: null })]

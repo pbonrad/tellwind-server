@@ -5,14 +5,14 @@ import { together, type SuggestedRoute, type Suggestion } from './suggest.ts'
 
 type Place = [number, number]
 
-/** What a long passage is being worked out with now: `done` of `of` parts, or stretches across a split. */
+/** What a suggestion is being worked out with now: one search (`search`: nothing to count), or a long passage, `done` of `of` parts or stretches across a split. */
 export interface Progress {
-  step: 'plan' | 'parts' | 'smoothing' | 'depths'
+  step: 'search' | 'plan' | 'parts' | 'smoothing' | 'depths'
   done: number
   of: number
   /** The sea the first part still under way crosses, to read (owner, 2026-12-31: need not be exact); null: not known. */
   place: string | null
-  /** The way as far as it is known, to look at meanwhile (owner, 2026-12-31): exact where a part is done, rough elsewhere; null: none yet. */
+  /** The way as far as it is known, to look at meanwhile (owner, 2026-12-31): exact where a part is done, rough elsewhere; of one search the last line it has; null: none yet. */
   line: Place[] | null
 }
 

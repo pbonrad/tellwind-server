@@ -89,6 +89,8 @@ export interface SuggestOptions {
   airHeight?: number | null
   beam?: number | null
   signal?: AbortSignal | undefined
+  /** The way so far, from `from` to `to`, to look at meanwhile: each line of the first search, then those a later step has taken. Nothing depends on it. */
+  sofar?: ((line: [number, number][]) => void) | undefined
 }
 
 export async function suggestRoutes(from: number[], to: number[], opts: SuggestOptions): Promise<Suggestion> {
@@ -123,7 +125,7 @@ type OneWay = OnGrid & { back: boolean }
 export async function suggestOn(grid: Grid, from: number[], to: number[], opts: OnGrid, canals: Tile[] | null = null, register?: Listing[]): Promise<Suggestion> {
   const back = from[0]! > to[0]! || (from[0] === to[0] && from[1]! > to[1]!)
   if (!back) return fromWest(grid, from, to, { ...opts, back }, canals, register)
-  const found = await fromWest(grid, to, from, { ...opts, back }, canals, register)
+  const found = await fromWest(grid, to, from, { ...opts, back, sofar: opts.sofar && ((line) => opts.sofar!(line.toReversed())) }, canals, register)
   if (!('routes' in found)) return found.blockers ? { ...found, blockers: found.blockers.toReversed() } : found
   const { detour, moved } = found
   return { ...found, routes: found.routes.map(turned), moved: [moved[1], moved[0]], ...(detour ? { detour: { ...detour, blockers: detour.blockers.toReversed() } } : {}) }
@@ -189,6 +191,7 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, 
       const crossing = await search.route('recommended', ends, costs, last)
       if (!crossing) continue
       const found = await search.roundSchemes(crossing, ends, costs, last)
+      if (found !== crossing) opts.sofar?.(found.line)
       if (tidal.length && costs === THROUGH_RED && !raised) {
         const high = atHighWater(grid, found.line, tidal.map((end) => found.line.at(-end)!), opts.draft)
         const there = high && (await searchOn(high, from, to, opts, canals, register, closing, true))
@@ -197,7 +200,9 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, 
       }
       let best = found
       for (const step of ['clearOfBars', 'unwoven', 'roundRows', 'unwoven', 'staying', 'tidied', 'pastSafeWater'] as const) {
-        best = await search[step](best, ends, costs, last)
+        const next = await search[step](best, ends, costs, last)
+        if (next !== best) opts.sofar?.(next.line)
+        best = next
       }
       const routes = [best]
       const enough = savesEnough(best.length)
@@ -262,6 +267,8 @@ class Search {
   /** The places asked for, as cells. */
   readonly #asked: [number, number]
   readonly #places: (cells: number[]) => [number, number][]
+  /** A whole route is there: the lines of later searches are only tried. */
+  #found = false
 
   constructor(router: Router, opts: Omit<SuggestOptions, 'tiles' | 'waterways'>, places: (cells: number[]) => [number, number][], asked: [number, number], canals: Canals | null, marks: Cardinal[], fairways: WideLeg[] | null, inFairways: Set<number>) {
     this.#router = router
@@ -301,6 +308,7 @@ class Search {
         const now = JSON.stringify([state, obstacles.read.length, obstacles.failed, obstacles.marks, line])
         if (now === known) break
         known = now
+        if (!this.#found) this.#opts.sofar?.(line)
         const before = { toll: this.#tollOf(onNet, lines), channels: obstacles.channels, limited: obstacles.limited.size, marks: obstacles.marks, lanes: this.#router.lanes, walls: this.#router.walls.count }
         await obstacles.look(line, TILE_BUFFER_M)
         for (const points of onNet) this.#canals!.checkAlong(points)
@@ -318,6 +326,7 @@ class Search {
           continue
         }
         const needed = drawing.needed(line, onNet)
+        this.#found = true
         return {
           kind,
           line: needed,

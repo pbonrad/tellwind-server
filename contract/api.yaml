@@ -4435,22 +4435,22 @@ components:
             400 nm apart, or too far for one search (from about 60 to 100 nm on) without good places to split the way at, or a way for each part.
         progress:
           description: >-
-            With pending, how far a passage is that is too long for one search and worked out in parts; the answer comes as soon as it gets further. null: one search, not begun, or done.
+            With pending, how far it is; the answer comes as soon as it gets further. null: not begun, one search without a line yet, or done.
           oneOf:
             - type: object
               required: [step, done, of, place, line]
               properties:
                 step:
                   type: string
-                  enum: [plan, parts, smoothing, depths]
-                  description: 'plan: a rough way, and where to split it; parts: each by itself; smoothing: once more across each split; depths: along the whole line.'
+                  enum: [search, plan, parts, smoothing, depths]
+                  description: 'search: one search, nothing to count; of a passage too long for one, plan: a rough way, and where to split it; parts: each by itself; smoothing: once more across each split; depths: along the whole line.'
                 done: { type: integer, minimum: 0, description: 'Parts, or stretches across a split, worked out so far; several may be under way.' }
                 of: { type: integer, minimum: 1 }
                 place: { type: [string, 'null'], description: 'With parts, the sea the first one still under way crosses, in English, to read only; null: not known.' }
                 line:
                   description: >-
                     The way as far as it is known ([longitude, latitude]), to show meanwhile and never to keep: exact where a part is done, elsewhere rough (cells of about
-                    370 m, without locks, bridges and canals; it may cut a corner of land and ends in open water). null: with plan, none yet.
+                    370 m, without locks, bridges and canals; it may cut a corner of land and ends in open water). With search, the last line it has, whose ways round shallows, rocks and marks may still change. null: with plan, none yet.
                   oneOf:
                     - { type: array, minItems: 2, items: { type: array, minItems: 2, maxItems: 2, items: { type: number } } }
                     - type: 'null'

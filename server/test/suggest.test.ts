@@ -49,6 +49,17 @@ const through = (grid: Grid, line: number[][], depth: number) => {
 }
 
 describe('suggested routes (0.33)', () => {
+  it('says the way so far from start to end, whichever way it is asked, and finds the same with or without (owner, 2026-12-31)', async () => {
+    const grid = water((set) => set(100, 60, 140, 200, LAND))
+    for (const [from, to] of [[[20, 128], [235, 128]], [[235, 128], [20, 128]]] as [number, number][][]) {
+      const lines: number[][][] = []
+      const found = await go(grid, from, to, { sofar: (line) => void lines.push(line) })
+      expect(lines.length).toBeGreaterThan(0)
+      for (const line of lines) expect([line[0], line.at(-1)]).toEqual([at(grid, ...from!), at(grid, ...to!)])
+      expect(found).toEqual(await go(grid, from, to))
+    }
+  })
+
   it('stays in deep water that is close by, where the straight way is just deep enough', async () => {
     const sea = (shoal: number, deep: number) =>
       water((set) => {

@@ -8,10 +8,10 @@ const SMOOTH_END = 0.95
 
 /** How far along the line the boat is (0..1), and the marks on it. Only what the server has done, never made up; null: nothing to count. */
 export function sailedOf({ leg, legs, now }: SearchProgress): { sailed: number; marks: { at: number; done: boolean }[] } | null {
-  const within = !now || now.step === 'plan' ? 0 : now.step === 'parts' ? (now.done / now.of) * PARTS_END : now.step === 'smoothing' ? PARTS_END + (now.done / now.of) * (SMOOTH_END - PARTS_END) : SMOOTH_END
+  const within = !now || now.step === 'search' || now.step === 'plan' ? 0 : now.step === 'parts' ? (now.done / now.of) * PARTS_END : now.step === 'smoothing' ? PARTS_END + (now.done / now.of) * (SMOOTH_END - PARTS_END) : SMOOTH_END
   // by way of points to pass: a mark for each of them
   if (legs > 1) return { sailed: (leg + within) / legs, marks: marks(legs, leg, 1) }
-  if (!now) return null
+  if (!now || now.step === 'search') return null
   return { sailed: within, marks: now.step === 'plan' ? [] : now.step === 'parts' ? marks(now.of, now.done, PARTS_END) : [] }
 }
 
@@ -22,7 +22,7 @@ const withArticle = (sea: string) => (/^Lake |['’]s |[^ ] (Bay|Sound|Inlet)$/.
 
 /** What is being done, and where; how much of it is done the boat shows (owner, 2026-12-31). */
 export function progressText({ now }: SearchProgress): string {
-  if (!now) return t('suggest.working')
+  if (!now || now.step === 'search') return t('suggest.working')
   if (now.step === 'parts' && now.place) return t('suggest.progress.place', { place: withArticle(now.place) })
   return t(`suggest.progress.${now.step}`)
 }

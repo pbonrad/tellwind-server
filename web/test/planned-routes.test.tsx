@@ -636,6 +636,19 @@ describe('suggested routes (0.33)', () => {
     expect(points()).toHaveLength(2)
   })
 
+  it('one search too: its first line is on the map while it goes on (owner, 2026-12-31)', async () => {
+    draft = 1.9
+    const first = [[10.2, 54.35], [10.4, 54.6], [10.2, 54.85]]
+    await draw([answer({ status: 'pending', routes: [], progress: { step: 'search', done: 0, of: 1, place: null, line: first } }), answer()])
+    await waitFor(() => expect(map.props!.edit!.draft).toEqual([first]), { timeout: 3000 })
+    expect(screen.getByText('Rough way, still being worked out')).toBeInTheDocument()
+    expect(screen.getByText('Looking for a way…', { selector: '.editor-working' })).toBeInTheDocument()
+    expect(document.querySelector('.passage-boat-across')).not.toBeNull()
+    expect(points()).toHaveLength(2)
+    await waitFor(() => expect(points()).toEqual(recommended.coordinates), { timeout: 3000 })
+    expect(map.props!.edit!.draft).toEqual([])
+  })
+
   const broken = { kind: 'bridge', name: 'Dorpsbrug', clearance: 1.2, closure: { effect: 'noService', from: '2026-02-05T08:00:00Z', until: null } }
   it('a bridge out of service: the way round and the short way with their times, why said once (owner, 2026-12-27)', async () => {
     draft = 1.9

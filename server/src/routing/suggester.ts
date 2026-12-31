@@ -64,7 +64,7 @@ interface Entry {
   /** A thread has worked for it. */
   begun: boolean
   done: boolean
-  /** Of a long passage; null: one search, or none begun. */
+  /** null: none begun, or one search without a line yet. */
   progress: Progress | null
   /** The one last answered with. */
   told: Progress | null
@@ -75,6 +75,8 @@ interface Waiting {
   task: Task
   /** Of a long passage: whole searches go first. */
   part: boolean
+  /** A search's way so far. */
+  sofar?: ((line: [number, number][]) => void) | undefined
   settle: { resolve: (found: never) => void; reject: (err: Error) => void }
   /** While it runs. */
   stop?: (why: Error) => void
@@ -82,7 +84,7 @@ interface Waiting {
 
 const MOST_WAITING = 5
 const KEPT = { ms: 600_000, most: 20, parts: 100 }
-/** Once so long has passed (ms), an answer does not wait for more than the next step of a long passage. */
+/** Once so long has passed (ms), an answer does not wait for more than the next step of a long passage, or the next line of one search. */
 const TELL = { after: 1000, every: 250 }
 /** What a search may need, with room for the rest of the server and the database beside it (bytes), and the most at a time: more would mostly wait for tiles. */
 const SEARCH_BYTES = 2 * 1024 ** 3
@@ -118,7 +120,7 @@ export class Suggester {
   }
 
   /**
-   * The routes; when they take longer than `waitMs`, or a long passage has got further, how far it is (`pending`: ask again); busy when too many others
+   * The routes; when they take longer than `waitMs`, or it has got further, how far it is (`pending`: ask again); busy when too many others
    * wait. Throws when the search failed.
    */
   async ask(job: SuggestJob, waitMs: number, signal?: AbortSignal): Promise<SuggestedRoutes | { pending: Progress | null } | 'busy'> {
@@ -171,7 +173,7 @@ export class Suggester {
     const long = !areaAround(job.from, job.to, this.#opts.mostCells)
     const { found, samples } = long
       ? await this.#long(entry)
-      : await this.#thread(entry, { kind: 'search', from: job.from, to: job.to, depths: true }, false)
+      : await this.#thread(entry, { kind: 'search', from: job.from, to: job.to, depths: true }, false, (line) => (entry.progress = { step: 'search', done: 0, of: 1, place: null, line }))
     const none: SuggestedRoutes = { status: found.status, routes: [], moved: [0, 0], detour: null, blockers: ('blockers' in found && found.blockers) || [] }
     if (!('routes' in found)) return none
     return { ...none, routes: found.routes.map((r, k) => ({ ...r, samples: samples[k]! })), moved: found.moved, detour: found.detour ?? null }
@@ -200,11 +202,11 @@ export class Suggester {
   }
 
   /** A task's result, as soon as there is room for its thread; of a long passage tried once more when it breaks, or a tile out of reach would cost all of it. */
-  async #thread<K extends Task['kind']>(entry: Entry, task: Extract<Task, { kind: K }>, part: boolean): Promise<TaskResults[K]> {
+  async #thread<K extends Task['kind']>(entry: Entry, task: Extract<Task, { kind: K }>, part: boolean, sofar?: Waiting['sofar']): Promise<TaskResults[K]> {
     const run = () =>
       new Promise<TaskResults[K]>((resolve, reject) => {
         if (this.#entries.get(entry.key) !== entry) return reject(new Error('nobody waits any more'))
-        this.#queue.push({ entry, task, part, settle: { resolve: resolve as (found: never) => void, reject } })
+        this.#queue.push({ entry, task, part, sofar, settle: { resolve: resolve as (found: never) => void, reject } })
         this.#next()
       })
     return part ? run().catch(run) : run()
@@ -218,7 +220,7 @@ export class Suggester {
   }
 
   #start(waiting: Waiting): void {
-    const { entry, task, settle } = waiting
+    const { entry, task, sofar, settle } = waiting
     const { databaseUrl, seascapeUrl, soundings = false, seamapUrl } = this.#opts
     entry.begun = true
     // `.ts` in development, `.js` in dist: tsc does not rewrite this one
@@ -238,7 +240,10 @@ export class Suggester {
     this.#running.add(waiting)
     const limit = setTimeout(() => stop(new Error('took too long')), this.#opts.limitMs ?? 60_000)
     // under `node --watch` Node sends messages of its own from the thread (the files it loads)
-    thread.on('message', (message: { found?: unknown }) => 'found' in message && end(() => settle.resolve(message.found as never)))
+    thread.on('message', (message: { found?: unknown; line?: [number, number][] }) => {
+      if ('found' in message) end(() => settle.resolve(message.found as never))
+      else if (message.line && this.#running.has(waiting)) sofar?.(message.line)
+    })
     thread.on('error', (err) => end(() => settle.reject(err instanceof Error ? err : new Error(String(err)))))
     thread.on('exit', () => end(() => settle.reject(new Error('ended without a result'))))
   }

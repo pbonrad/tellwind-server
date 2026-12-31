@@ -70,7 +70,8 @@ const REGISTER_MS = 20_000
 /** A line being drawn is checked for bridges and locks up to this length (m); once saved, any is. */
 const WAY_CHECK_MAX_M = 2_000_000
 const WAY_CHECKS_PER_MINUTE = 60
-const SUGGESTIONS_PER_MINUTE = 60
+/** The web app asks again after every new line, up to 40 times a minute; how many searches run and wait is limited by the suggester. */
+const SUGGESTIONS_PER_MINUTE = 120
 const WATER_PER_MINUTE = 60
 
 interface Position {

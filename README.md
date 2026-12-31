@@ -649,7 +649,7 @@ Good to know:
   then tap the start and the end (another tap moves the end; after points set by hand, their first and last count). The first time in an area takes up to half a minute, while depths and marks are fetched; then a few seconds. A long passage, up to about
   400 nm, is worked out in parts and joined to one route: that takes a minute or more, the first time in an area a few.
   While it works, a small boat over the map shows how far it is, with the step in words ("Crossing the English Channel…"), the time so far and *Stop*, and a rough way is on the map after a few seconds,
-  pale and dashed: it gets more exact with every part done, may still cut a corner of land, and cannot be saved. The finished line
+  pale and dashed: it gets more exact while it is worked out, may still cut a corner of land or lead elsewhere, and cannot be saved. The finished line
   goes into the drawing, to change, save or undo; a shorter way, where one saves 3 nm and a fifth, is grey on the map, a click takes it.
   *Calculate again* on a route's page, or beside Undo and Redo while changing it, suggests a new line between its start and end; the old one stays until you save.
   - **Another start or end:** drag it to its new place. The part beside it is worked out again by itself, further back the further you moved it; the rest of the line, points to pass and points set by hand stay. Undo takes the new part back.

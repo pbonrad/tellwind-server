@@ -410,12 +410,12 @@ export function useDestinationSentence(boatId: string, short = false): (place: s
  * the one before ended, which may be the nearest water that fits. Ends with the first one without a way. Asks again until
  * the server is done, `signal` ends it.
  */
-/** How far a suggestion is: `now` as the server says (null: one search), on leg `leg` of `legs`, by way of the points to pass. */
+/** How far a suggestion is: `now` as the server says (null: nothing yet), on leg `leg` of `legs`, by way of the points to pass. */
 export interface SearchProgress {
   leg: number
   legs: number
   now: RouteSuggestion['progress']
-  /** The way so far, to look at only (owner, 2026-12-31): of the legs done and the one under way; none while no long passage is among them. */
+  /** The way so far, to look at only (owner, 2026-12-31): of the legs done and the one under way. */
   lines: [number, number][][]
 }
 
@@ -425,20 +425,16 @@ export function useSuggestRoute(boatId: string) {
       const place = ([longitude, latitude]: [number, number]) => ({ latitude, longitude })
       const between = async (from: [number, number], to: [number, number], leg: number): Promise<RouteSuggestion> => {
         for (;;) {
-          // the server answers "pending" after 10 s, or as soon as a long passage gets further, by itself: hardly a pause needed
+          // the server answers "pending" after 10 s, or as soon as it gets further, by itself: hardly a pause needed
           const found = await api('suggestRoute', { params: { boatId }, body: { from: place(from), to: place(to) }, signal })
           if (found.status !== 'pending') return found
-          if (found.progress && !signal.aborted) {
-            long ||= !!found.progress.line
-            onProgress?.({ leg, legs, now: found.progress, lines: soFar(found.progress.line) })
-          }
+          if (found.progress && !signal.aborted) onProgress?.({ leg, legs, now: found.progress, lines: soFar(found.progress.line) })
           await new Promise((resolve) => setTimeout(resolve, 500))
           signal.throwIfAborted()
         }
       }
       const legs = places.length - 1
-      let long = false
-      const soFar = (line?: number[][] | null) => (long ? [...answers.flatMap((a) => a.routes.slice(0, 1).map((r) => r.coordinates)), ...(line ? [line] : [])] : []) as [number, number][][]
+      const soFar = (line?: number[][] | null) => [...answers.flatMap((a) => a.routes.slice(0, 1).map((r) => r.coordinates)), ...(line ? [line] : [])] as [number, number][][]
       const answers: RouteSuggestion[] = []
       let from = places[0]!
       for (const [leg, to] of places.slice(1).entries()) {

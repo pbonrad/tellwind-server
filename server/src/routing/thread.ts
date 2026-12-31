@@ -33,6 +33,7 @@ async function run(): Promise<TaskResults[Task['kind']]> {
     waterways: marks ? (wanted, signal) => marks.get(wanted, new Date(), signal, WATERWAYS_ZOOM) : undefined,
     // out of service until then: by the time a boat setting out from the passage's own start can be there
     register: marks ? (box) => listingsIn(pool, box, job.from, job.speed) : undefined,
+    sofar: (line) => parentPort!.postMessage({ line }),
   })
   const samples = []
   if (task.depths && 'routes' in found) for (const r of found.routes) samples.push(await new Depths(tiles, seamap).along(r.line))

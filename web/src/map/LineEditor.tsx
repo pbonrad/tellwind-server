@@ -30,7 +30,7 @@ export interface LineEditorOptions {
   /** Counts the suggestions: with each the map shows all of the lines. */
   suggested?: number
   onOther?: (index: number) => void
-  /** The way being worked out (owner, 2026-12-31): pale and dashed, to look at only; the line itself is faint meanwhile. */
+  /** The way being worked out (owner, 2026-12-31): pale and dashed, to look at only; the line itself is faint meanwhile, unless only a part of it is worked out (no `fitDraft`). */
   draft?: Point[][]
   /** The map shows all of the draft once there is one. */
   fitDraft?: boolean
@@ -243,8 +243,9 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
       ;(map.getSource('edit-others') as GeoJSONSource).setData(collection((latest.current.others ?? []).map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }))))
       const draft = latest.current.draft ?? []
       ;(map.getSource('edit-draft') as GeoJSONSource).setData(collection(draft.map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }))))
-      map.setPaintProperty('edit-line', 'line-opacity', draft.length ? FAINT : 1)
-      map.setPaintProperty('edit-casing', 'line-opacity', draft.length ? FAINT : CASING)
+      const faint = draft.length > 0 && !!latest.current.fitDraft
+      map.setPaintProperty('edit-line', 'line-opacity', faint ? FAINT : 1)
+      map.setPaintProperty('edit-casing', 'line-opacity', faint ? FAINT : CASING)
       ;(map.getSource('edit-snaps') as GeoJSONSource).setData(collection(latest.current.snapTo.map((p) => dot(p))))
     }
 
