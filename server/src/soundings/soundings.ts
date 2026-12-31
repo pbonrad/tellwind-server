@@ -75,6 +75,18 @@ export class Soundings {
     })
   }
 
+  /** Fetches the missing ones for later; how many. Out of reach: none, never an error. */
+  async load(zoom: number, wanted: TileId[], now = new Date(), signal?: AbortSignal): Promise<number> {
+    if (Date.now() < this.#pausedUntil) return 0
+    try {
+      return await this.#cache.load(zoom, wanted.filter((t) => this.#sources.some((s) => s.covers(zoom, t.x, t.y))), now, signal)
+    } catch {
+      signal?.throwIfAborted()
+      this.#pausedUntil = Date.now() + PAUSE_MS
+      return 0
+    }
+  }
+
   /** Those of some depth tiles; what cannot be had is left out, never an error. */
   async get(zoom: number, wanted: TileId[], signal?: AbortSignal): Promise<SoundingTiles> {
     const mine = wanted.filter((t) => this.#sources.some((s) => s.covers(zoom, t.x, t.y)))

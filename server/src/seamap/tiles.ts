@@ -26,4 +26,9 @@ export class SeamapTiles {
   get(tiles: TileId[], now = new Date(), signal?: AbortSignal, zoom = SEAMAP_ZOOM): Promise<Tile[]> {
     return this.#cache.get(zoom, tiles, now, signal)
   }
+
+  /** Fetches the missing ones for later; see `TileCache.load`. */
+  load(tiles: TileId[], zoom = SEAMAP_ZOOM, now = new Date(), signal?: AbortSignal): Promise<number> {
+    return this.#cache.load(zoom, tiles, now, signal)
+  }
 }

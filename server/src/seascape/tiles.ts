@@ -107,6 +107,23 @@ export class SeascapeTiles {
     return (await this.#soundings?.get(DEPTH_ZOOM, tiles, signal)) ?? { tiles: new Map(), looks: async () => null, complete: true }
   }
 
+  /** Fetches what a search over these depth tiles (zoom 11) reads and is not there yet: their depths, surveys and soundings, and the tiles around that tell lakes from the sea (waters.ts). How many. */
+  async load(tiles: TileId[], now = new Date(), signal?: AbortSignal): Promise<number> {
+    const f = 2 ** (DEPTH_ZOOM - OVERVIEW_ZOOM)
+    const n = 2 ** OVERVIEW_ZOOM
+    const [own, around] = [new Map<string, TileId>(), new Map<string, TileId>()]
+    for (const t of tiles) {
+      const [x, y] = [Math.floor(t.x / f), Math.floor(t.y / f)]
+      if (own.has(`${x}/${y}`)) continue
+      own.set(`${x}/${y}`, { x, y })
+      for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++) if (i >= 0 && j >= 0 && i < n && j < n) around.set(`${i}/${j}`, { x: i, y: j })
+    }
+    let fetched = await this.#coverage.load(OVERVIEW_ZOOM, [...own.values()], now, signal)
+    fetched += await this.#depths.load(OVERVIEW_ZOOM, [...around.values()], now, signal)
+    fetched += await this.#depths.load(DEPTH_ZOOM, tiles, now, signal)
+    return fetched + ((await this.#soundings?.load(DEPTH_ZOOM, tiles, now, signal)) ?? 0)
+  }
+
   coverage(tiles: TileId[], signal?: AbortSignal): Promise<Tile[]> {
     return this.#coverage.get(OVERVIEW_ZOOM, tiles, new Date(), signal)
   }

@@ -18,7 +18,7 @@ const WORLD = 2 ** DEPTH_ZOOM * CELLS
 /** Survey and tide hardly change within so many cells. */
 const BLOCK = 8
 /** Water around both ends, so that a route can go round an island (m). */
-const MARGIN_M = 18_520
+export const MARGIN_M = 18_520
 /** About 280 MB while searching. */
 export const MAX_CELLS = 10_000_000
 

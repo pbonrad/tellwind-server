@@ -32,6 +32,7 @@ import { TideGauges } from './tides/gauges.ts'
 import { WaterLevels } from './tides/levels.ts'
 import { TidalWeather } from './tides/service.ts'
 import type { LevelsAt } from './planned/water.ts'
+import { RoutingTiles } from './routing/ahead.ts'
 import { searchesAtOnce, Suggester } from './routing/suggester.ts'
 import { parseChannel } from './notify/channels/index.ts'
 import { ServerChannels } from './notify/server-channels.ts'
@@ -111,6 +112,7 @@ worker = new BackgroundWorker({
   ...(seamapTiles ? { seamap: seamapTiles } : {}),
   ...(registers ? { registers } : {}),
   ...(config.shipRoutesEnabled ? { shipRoutes: new BalticRoutes(pool) } : {}),
+  ...(suggester && seascape ? { ahead: new RoutingTiles({ pool, seascape, seamap: seamapTiles }) } : {}),
   onRoutesChecked: (boats) => boats.forEach((b) => app.live.notify(b)),
   ...external,
   ...shared,

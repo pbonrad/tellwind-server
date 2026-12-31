@@ -4,7 +4,7 @@ import { VERSION } from '../version.ts'
 
 /**
  * Map tiles the server reads itself (Seamap: bridges, locks, rocks; Seascape: depths): fetched once where a line
- * needs them, a few at a time, and kept in the database, so routes in the same waters share them. Never a whole area.
+ * needs them, a few at a time, and kept in the database, so routes in the same waters share them. Whole areas only for suggested routes: what a search needs, and ahead of it (routing/ahead.ts).
  */
 const USER_AGENT = `Tellwind/${VERSION} (+https://github.com/pbonrad/tellwind-server)`
 
@@ -116,7 +116,7 @@ export class TileCache {
    */
   async get(zoom: number, tiles: TileId[], now = new Date(), signal?: AbortSignal): Promise<Tile[]> {
     if (!tiles.length) return []
-    const { pool, source, table, maxAgeMs, staleOnError = false, concurrency = 4 } = this.#opts
+    const { pool, table, maxAgeMs, staleOnError = false } = this.#opts
     const { rows } = await pool.query<{ x: number; y: number; data: Buffer | null; fresh: boolean }>(
       `SELECT x, y, data, fetched_at > $4 AS fresh FROM ${table} t JOIN unnest($2::int[], $3::int[]) AS w(x, y) USING (x, y)
         WHERE t.z = $1 AND (fetched_at > $4 OR $5)`,
@@ -125,6 +125,25 @@ export class TileCache {
     const known = new Map<string, Uint8Array | null>(rows.map((r) => [`${r.x}/${r.y}`, r.data ? new Uint8Array(r.data) : null]))
     const fresh = new Set(rows.filter((r) => r.fresh).map((r) => `${r.x}/${r.y}`))
     const missing = tiles.filter((t) => !fresh.has(`${t.x}/${t.y}`))
+    await this.#fetch(zoom, missing, known, now, signal)
+    return tiles.map((t) => ({ ...t, data: known.get(`${t.x}/${t.y}`) ?? null }))
+  }
+
+  /** Fetches the missing and old ones among them for later, without reading the others; how many. Throws when one cannot be fetched. */
+  async load(zoom: number, tiles: TileId[], now = new Date(), signal?: AbortSignal): Promise<number> {
+    if (!tiles.length) return 0
+    const { rows: missing } = await this.#opts.pool.query<TileId>(
+      `SELECT w.x, w.y FROM unnest($2::int[], $3::int[]) WITH ORDINALITY AS w(x, y, i)
+        WHERE NOT EXISTS (SELECT 1 FROM ${this.#opts.table} t WHERE t.z = $1 AND t.x = w.x AND t.y = w.y AND t.fetched_at > $4) ORDER BY w.i`,
+      [zoom, tiles.map((t) => t.x), tiles.map((t) => t.y), new Date(now.getTime() - this.#opts.maxAgeMs)],
+    )
+    await this.#fetch(zoom, missing, null, now, signal)
+    return missing.length
+  }
+
+  /** Into the table and, unless null, into `known`; one known already stays as it is when it cannot be fetched again. */
+  async #fetch(zoom: number, missing: TileId[], known: Map<string, Uint8Array | null> | null, now: Date, signal: AbortSignal | undefined): Promise<void> {
+    const { pool, source, table, concurrency = 4 } = this.#opts
     let next = 0
     const worker = async () => {
       while (next < missing.length) {
@@ -135,7 +154,7 @@ export class TileCache {
         try {
           data = await source(zoom, t.x, t.y)
         } catch (err) {
-          if (known.has(key)) continue
+          if (known?.has(key)) continue
           throw err
         }
         await pool.query(
@@ -143,10 +162,9 @@ export class TileCache {
            ON CONFLICT (z, x, y) DO UPDATE SET data = EXCLUDED.data, fetched_at = EXCLUDED.fetched_at`,
           [zoom, t.x, t.y, data ? Buffer.from(data) : null, now],
         )
-        known.set(key, data)
+        known?.set(key, data)
       }
     }
     await Promise.all(Array.from({ length: Math.min(concurrency, missing.length) }, worker))
-    return tiles.map((t) => ({ ...t, data: known.get(`${t.x}/${t.y}`) ?? null }))
   }
 }

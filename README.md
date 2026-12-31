@@ -263,7 +263,8 @@ All boat data is stored only on your server. Tellwind asks these outside service
 - **Open Waters Seascape** (depths along planned routes): the server fetches the depth tiles along each planned route,
   also while it is drawn (about 13 KB a tile of 6 nm, and 28 KB for 1.5 nm where a second look is needed; fetched again after 180 days). Set `DEPTHS_ENABLED=false` to switch this off.
   With `ROUTING_ENABLED=true` it also fetches the depth and sea chart tiles of the whole area between two places when you ask
-  for a suggested route there.
+  for a suggested route there, and ahead of that, in the background: up to about 50 nm around the home harbour (the detailed sea chart 20 nm) and around planned routes. That is about 3500 tiles, 10 to 35 MB in the database,
+  the first time, the sea chart's again after 30 days, and it shows Open Waters (in Dutch waters Rijkswaterstaat too) roughly where the home harbour is, not who you are.
 - **An AI assistant**, only if you [connect one](https://github.com/pbonrad/tellwind-server#ask-an-ai-about-the-boat): your server sends nothing by itself; the assistant asks it, and what it
   reads (status, tracks with places and descriptions, no coordinates) goes to its provider.
 
@@ -646,7 +647,8 @@ Good to know:
   another route. What is too shallow or tight, on land, over a breakwater, close to a rock or in a prohibited area is
   marked while you draw (see *Depths and rocks on the way* below). For planning, not for navigation: check the route on a chart.
 - <a id="suggested-routes"></a>**Suggested routes** (only with `ROUTING_ENABLED=true`, and with the boat's draft in Settings → Boat → details): *Create* → *Automatic*,
-  then tap the start and the end (another tap moves the end; after points set by hand, their first and last count). The first time in an area takes up to half a minute, while depths and marks are fetched; then a few seconds. A long passage, up to about
+  then tap the start and the end (another tap moves the end; after points set by hand, their first and last count). The first time in an area takes up to half a minute, while depths and marks are fetched; then a few seconds.
+  Around the home harbour and your planned routes the server fetches them ahead, within a few minutes after you set the harbour or save the route, so set it first. A long passage, up to about
   400 nm, is worked out in parts and joined to one route: that takes a minute or more, the first time in an area a few.
   While it works, a small boat over the map shows how far it is, with the step in words ("Crossing the English Channel…"), the time so far and *Stop*, and a rough way is on the map after a few seconds,
   pale and dashed: it gets more exact while it is worked out, may still cut a corner of land or lead elsewhere, and cannot be saved. The finished line
@@ -1462,7 +1464,7 @@ Set these in `.env`:
 | `SHIP_ROUTES_ENABLED` | `true` | Names and kinds of the ships' routes in the Baltic, from HELCOM (for non-commercial use only). Fetched only once a planned route lies there; needs `SEAMAP_ENABLED` |
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
 | `SOUNDINGS_ENABLED` | `true` | Official soundings on top of those depths, so far the Netherlands (Rijkswaterstaat): newer, above all in channels. Fetched only for routes there; needs `DEPTHS_ENABLED` |
-| `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, wind turbines, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no tides, and no bridges or traffic separation schemes missing on the map, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
+| `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, wind turbines, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no tides, and no bridges or traffic separation schemes missing on the map, so check it on a chart. Fetches the map data around the home harbour and planned routes ahead (10 to 35 MB for a harbour). Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
 | `ROUTING_AT_ONCE` | by the machine | How many searches for suggested routes run at the same time, each with up to about 400 MB of memory. A long passage is worked out in parts, so more at once make it faster. Empty: 1 to 3, one for every 2 GB of memory and never more than the cores less one |
 
 ### Images and updates

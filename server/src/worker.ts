@@ -12,6 +12,7 @@ import type { RouteForecasts } from './planned/weather.ts'
 import { checkPendingRoutes, checkPendingTracks } from './seamap/features.ts'
 import type { WaterwayRegisters } from './registers/register.ts'
 import type { BalticRoutes } from './seamap/helcom.ts'
+import type { RoutingTiles } from './routing/ahead.ts'
 import type { SeamapTiles } from './seamap/tiles.ts'
 import type { Depths } from './seascape/along.ts'
 import { checkPendingDepths } from './seascape/routes.ts'
@@ -28,7 +29,7 @@ import type { WeatherService } from './weather/provider.ts'
 /** Finished tracks looked at for bridges, locks, harbours and borders per run (0.23). */
 export const TRACKS_PER_RUN = 3
 
-type Step = 'weather' | 'history' | 'marine' | 'geocode' | 'warnings' | 'passage' | 'registers' | 'shipRoutes' | 'seamap' | 'depths'
+type Step = 'weather' | 'history' | 'marine' | 'geocode' | 'warnings' | 'passage' | 'registers' | 'shipRoutes' | 'seamap' | 'depths' | 'ahead'
 
 export interface BackgroundWorkerOptions {
   pool: Pool
@@ -58,6 +59,8 @@ export interface BackgroundWorkerOptions {
   shipRoutes?: Pick<BalticRoutes, 'refresh'>
   /** Reads the depths along planned routes (0.33); none (`DEPTHS_ENABLED=false`): not looked up. */
   depths?: Depths
+  /** Fetches the tiles suggested routes will need (routing/ahead.ts); none (without `ROUTING_ENABLED`): only as they are asked for. */
+  ahead?: Pick<RoutingTiles, 'load'>
   /** Bridges and locks of these boats' routes or tracks were worked out (to refresh open route and track pages). */
   onRoutesChecked?: (boatIds: string[]) => void
 }
@@ -104,11 +107,15 @@ export class BackgroundWorker {
   readonly #registers: BackgroundWorkerOptions['registers']
   readonly #shipRoutes: BackgroundWorkerOptions['shipRoutes']
   readonly #depths: Depths | undefined
+  readonly #ahead: BackgroundWorkerOptions['ahead']
   readonly #onRoutesChecked: BackgroundWorkerOptions['onRoutesChecked']
   #timer: NodeJS.Timeout | undefined
   #running: Promise<void> | undefined
   /** The route check runs beside the other steps: a long passage's tiles take minutes, tracks must not wait. */
   #routes: Promise<void> | undefined
+  /** So do the tiles for suggested routes: some minutes the first time. */
+  #loading: Promise<void> | undefined
+  readonly #stop = new AbortController()
   #again = false
   #stopped = false
 
@@ -132,6 +139,7 @@ export class BackgroundWorker {
     this.#registers = opts.registers
     this.#shipRoutes = opts.shipRoutes
     this.#depths = opts.depths
+    this.#ahead = opts.ahead
     this.#onRoutesChecked = opts.onRoutesChecked
   }
 
@@ -153,13 +161,14 @@ export class BackgroundWorker {
     })
   }
 
-  /** Resolves when no run (and no route check) is in progress. */
+  /** Resolves when no run (and no route check, no tiles for suggested routes) is in progress. */
   async idle(): Promise<void> {
-    while (this.#running || this.#routes) await (this.#running ?? this.#routes)
+    while (this.#running || this.#routes || this.#loading) await (this.#running ?? this.#routes ?? this.#loading)
   }
 
   async stop(): Promise<void> {
     this.#stopped = true
+    this.#stop.abort()
     clearInterval(this.#timer)
     await this.idle()
   }
@@ -222,6 +231,7 @@ export class BackgroundWorker {
     // after the new messages: one of them may take the place of one still waiting
     for (const d of this.#dispatchers) await d.retry?.(now).catch((err: Error) => this.#log.warn({ err: { message: err.message } }, 'notifications not sent again'))
     this.#checkRoutes(now)
+    this.#loadAhead(now)
     const result = { rebuilt, arrived, notified, passages, warned, weather, history, marine, geocoded, levels }
     this.#onRun?.(result)
     return result
@@ -238,6 +248,16 @@ export class BackgroundWorker {
       .then(() => {})
       .finally(() => {
         this.#routes = undefined
+      })
+  }
+
+  /** The tiles for suggested routes around home harbours and saved routes, unless still at it; not awaited. */
+  #loadAhead(now: Date): void {
+    if (!this.#ahead || this.#loading || this.#stopped) return
+    this.#loading = this.#external('ahead', now, () => this.#ahead!.load(now, this.#stop.signal).catch((err) => (this.#stopped ? 0 : Promise.reject(err))))
+      .then((tiles) => void (tiles && this.#log.info({ tiles }, 'tiles for suggested routes fetched ahead')))
+      .finally(() => {
+        this.#loading = undefined
       })
   }
 
