@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import type { OnTheWay as OnTheWayData, Position, RemovedWayItem, RouteArea, RouteBorder, RouteBreakwater, RouteBridge, RouteDepth, RouteDepths, RouteHarbour, RouteLand, RouteLanes, RouteLock, RouteRock, RouteStop, WayClosure, WayCorrection } from '../api/schema.gen.ts'
 import { Icon, type IconName } from '../components/Icon.tsx'
+import { Working } from '../components/Working.tsx'
 import { OnRequest } from '../components/OnRequest.tsx'
 import { formatBoatLength, formatDepth, formatDistance, formatDuration, formatNear } from '../format/units.ts'
 import { formatDay } from '../format/time.ts'
@@ -392,7 +393,8 @@ export const breakwaterWarning = (count: number) => tn('way.breakwater.warning',
 
 /** Why there are no depths. */
 function DepthHints({ depths, owner }: { depths: RouteDepths; owner: boolean }) {
-  if (depths.status === 'pending' || depths.status === 'failed') return <p className="muted way-hint">{t(`way.depth.${depths.status}`)}</p>
+  if (depths.status === 'pending') return <Working>{t('way.depth.pending')}</Working>
+  if (depths.status === 'failed') return <p className="muted way-hint">{t('way.depth.failed')}</p>
   if (depths.status === 'no_draft') {
     return (
       <p className="muted way-hint">
@@ -487,7 +489,7 @@ export function OnTheWay({
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const track = subject === 'track'
-  const pending = way.status === 'pending' ? <p className="muted way-pending">{t(track ? 'way.pendingTrack' : 'way.pending')}</p> : null
+  const pending = way.status === 'pending' ? <Working>{t(track ? 'way.pendingTrack' : 'way.pending')}</Working> : null
   // the depths have their own source: shown as soon as they are there
   if (pending && (!way.depths || way.depths.status === 'pending')) return pending
   const items = wayItems(way)

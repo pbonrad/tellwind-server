@@ -631,6 +631,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   departures it calls good are, 95 % cost at most 22 min more than the best of the tide. Poor through the Marsdiep, the Wadden Sea, the Ems, the Jade and the Elbe, where the tide alone replaces it after the forecast. Leaving it out in narrow
   water was tried and dropped: it never helped much, made the Solent and Vlissingen worse, and took it from harbour approaches such as Harwich.
 - The hour under the mouse in the departure box (owner, 2026-12-31): the card of the best departures' strip, with "Enough water" and "With the current" too; a click leaves at the hour it shows, a tap on a touch screen still at the quarter.
+- Looking for what is on the way is seen (owner, 2026-12-31): a box with a turning ring (`Working`) instead of a grey line, 0.3 s after the check starts instead of 1.5 s.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

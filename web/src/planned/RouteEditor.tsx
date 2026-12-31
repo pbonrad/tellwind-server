@@ -5,6 +5,7 @@ import type { OnTheWay as OnTheWayData, PlannedRoute, Position, PassedBridge, Ro
 import { useSession } from '../app/session.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
+import { Working } from '../components/Working.tsx'
 import { formatBoatLength, formatDepth, formatDistance, formatDuration } from '../format/units.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { LineEditorOptions } from '../map/LineEditor.tsx'
@@ -877,11 +878,7 @@ function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }
   const list = found ? <OnTheWay way={found} airHeight={airHeight} owner={owner} highlighted={highlighted} onHighlight={onHighlight} onOpen={onOpen} subject="drawing" /> : null
   return (
     <>
-      {checking ? (
-        <p className="muted editor-hint" role="status">
-          {t('editor.way.checking')}
-        </p>
-      ) : null}
+      {checking ? <Working>{t('editor.way.checking')}</Working> : null}
       {noDepths ? (
         <p className="editor-note" role="status">
           {t('way.depth.failed')}{' '}

@@ -247,8 +247,8 @@ export function useRouteFromTrack(boatId: string) {
 
 /** A line is checked once nothing has been drawn for this long. */
 const CHECK_AFTER_MS = 1000
-/** Said only when a check takes longer: most are done before anybody has read it. */
-const SAY_CHECKING_MS = 1500
+/** Said only when a check takes longer, so that it does not flash up; with 1.5 s nothing seemed to happen (owner, 2026-12-31). */
+const SAY_CHECKING_MS = 300
 
 /** Bridges and locks, or the depths, are still being looked up. */
 function wayPending(way: OnTheWay | undefined): boolean {
