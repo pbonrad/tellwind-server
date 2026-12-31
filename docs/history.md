@@ -630,6 +630,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Compared with Rijkswaterstaat's model on 13 routes, 18 to 29 December 2026, at 5 kn: on open coasts (Lowestoft to Harwich, Harwich to Ramsgate, Dover to Boulogne, Brighton to Rye, Scheveningen to IJmuiden) 83 to 96 % of the
   departures it calls good are, 95 % cost at most 22 min more than the best of the tide. Poor through the Marsdiep, the Wadden Sea, the Ems, the Jade and the Elbe, where the tide alone replaces it after the forecast. Leaving it out in narrow
   water was tried and dropped: it never helped much, made the Solent and Vlissingen worse, and took it from harbour approaches such as Harwich.
+- The hour under the mouse in the departure box (owner, 2026-12-31): the card of the best departures' strip, with "Enough water" and "With the current" too; a click leaves at the hour it shows, a tap on a touch screen still at the quarter.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

@@ -1485,6 +1485,8 @@
   line-height: 1.35;
 }
 .depart-lines {
+  /* for the card over the hour under the mouse */
+  position: relative;
   display: grid;
   /* "Best Wed 07:00" fits the last, so the lines never move with it; only "about +1 h 05 min" is longer */
   grid-template-columns: auto minmax(0, 1fr) minmax(5.7rem, max-content);
@@ -1579,6 +1581,14 @@
   border-radius: 2px;
   background: var(--text);
   box-shadow: 0 0 0 1.5px var(--surface);
+}
+/* the hour under the mouse */
+.depart-pick > i {
+  position: absolute;
+  inset-block: -2px;
+  width: calc(100% / 24);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1.5px var(--text);
 }
 .depart-hours {
   grid-column: 2;

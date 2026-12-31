@@ -65,9 +65,10 @@ function storeFilters(boatId: string, routeId: string, f: DepartureFilters) {
 
 /** The filters as the server applied them: `settledFor` where the week has no departure with enough water. */
 type AppliedFilters = DepartureFilters & { settledFor: RouteDepartures['settledFor'] }
+export const appliedBy = (d: RouteDepartures): AppliedFilters => ({ arrive: d.daylightOnly, depart: d.departDaylight, water: d.enoughWater, current: d.withCurrent, settledFor: d.settledFor })
 
 /** A departure the filters leave out of the suggestions (dimmed in the strip; the forecast's own gaps are hatched). */
-const filteredOut = (d: RouteDeparture, f: AppliedFilters) =>
+export const filteredOut = (d: RouteDeparture, f: AppliedFilters) =>
   (f.current && d.current?.fair === false) ||
   (f.arrive && d.dark !== 'day') ||
   (f.depart && d.departDark) ||
@@ -181,7 +182,7 @@ export function BestDepartures({
               <>
                 {data.noneWithCurrent ? <p className="muted">{t('departures.noneWithCurrent')}</p> : null}
                 {data.best.length ? <Suggestions data={data} departAt={departAt} onChoose={onChoose} /> : <p className="muted">{t('departures.noMatch')}</p>}
-                <DepartureStrip departures={data.departures} filters={{ arrive: data.daylightOnly, depart: data.departDaylight, water: data.enoughWater, current: data.withCurrent, settledFor: data.settledFor }} water={parts} departAt={departAt} onChoose={onChoose} />
+                <DepartureStrip departures={data.departures} filters={appliedBy(data)} water={parts} departAt={departAt} onChoose={onChoose} />
               </>
             ) : (
               <p className="muted">{t('departures.none')}</p>
@@ -421,9 +422,10 @@ function StripKey({ departures, filters, water }: { departures: RouteDeparture[]
 /**
  * One hour of the strip in a few lines (owner's wish 2026-12-19): departure and arrival, the level, then the Sail index
  * (with the strip's mark where low) and the miles behind it, and what else holds it back, each on its own line. Over the cell, kept inside the strip. The
- * cell's label says the same to screen readers.
+ * cell's label says the same to screen readers. Over the box above too (owner's wish 2026-12-31), there with what is good about the
+ * water and the current as well (`full`): the box has a line for each.
  */
-function DepartureTip({ d, x, y, out }: { d: RouteDeparture; x: number; y: number; out: boolean }) {
+export function DepartureTip({ d, x, y, out, full = false }: { d: RouteDeparture; x: number; y: number; out: boolean; full?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = ref.current
@@ -450,9 +452,9 @@ function DepartureTip({ d, x, y, out }: { d: RouteDeparture; x: number; y: numbe
   else if (d.dark === 'sunrise') lines.push({ text: t('departures.beforeSunrise') })
   else if (d.dark === 'sunset') lines.push({ text: t('departures.afterSunset') })
   if (d.broken) lines.push({ text: t('departures.broken') })
-  const water = waterNote(d)
+  const water = waterNote(d) ?? (full && d.water === 'enough' ? t('water.enough') : null)
   if (water) lines.push({ text: water })
-  const current = currentNote(d)
+  const current = currentNote(d) ?? (full && d.current ? t('current.with') : null)
   if (current) lines.push({ text: current })
   return (
     <div ref={ref} className="departure-tip" style={{ top: y }} aria-hidden="true">

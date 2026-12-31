@@ -260,3 +260,36 @@ describe('the current by departure (0.39, owner 2026-12-29)', () => {
     expect(screen.getByText(/^At the lock/)).toBeTruthy()
   })
 })
+
+describe('the hour under the mouse (owner, 2026-12-31)', () => {
+  const departures = { ...week([hour(1), hour(2, { level: 3, sailIndex: 0.4, water: 'enough', current: { fair: true, longer: 0 } }), hour(3, { water: 'tight', current: { fair: false, longer: 3600 } })]), daylightOnly: true, departDaylight: false, enoughWater: true, withCurrent: true, settledFor: null } as RouteDepartures
+  const move = (x: number, pointerType = 'mouse') => {
+    const pick = document.querySelector<HTMLElement>('.depart-pick')!
+    pick.getBoundingClientRect = () => ({ left: 0, width: 240 }) as DOMRect
+    const e = new MouseEvent('pointermove', { bubbles: true, clientX: x })
+    Object.defineProperty(e, 'pointerType', { value: pointerType })
+    fireEvent(pick, e)
+  }
+  const tip = () => document.querySelector('.departure-tip')?.textContent ?? null
+  it('its times, level, Sail index, water and current, good or not; a click leaves at that hour', () => {
+    show(undefined, 0, { departures })
+    move(27)
+    expect(tip()).toContain(formatWeekdayTime(at(2)))
+    for (const text of ['Sustained', 'Sail index 40 %', 'Enough water', 'With the current']) expect(tip()).toContain(text)
+    tap(27)
+    expect(onChoose).toHaveBeenCalledWith(at(2))
+    move(35)
+    for (const text of ['Just enough water', '1 h 00 min longer by the current', 'Left out by the filters']) expect(tip()).toContain(text)
+    fireEvent.pointerOut(document.querySelector('.depart-pick')!)
+    expect(tip()).toBeNull()
+  })
+  it('none by touch, or where no departure is known; a tap still leaves at the quarter', () => {
+    show(undefined, 0, { departures })
+    move(27, 'touch')
+    expect(tip()).toBeNull()
+    move(120)
+    expect(tip()).toBeNull()
+    tap(27.5)
+    expect(onChoose).toHaveBeenCalledWith(at(2.75))
+  })
+})

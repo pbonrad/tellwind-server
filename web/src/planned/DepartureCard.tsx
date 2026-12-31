@@ -1,9 +1,10 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import type { PlannedRoute, RouteCurrent, RouteDeparture, RouteDepartures, RouteWater, RouteWeather } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { formatWeekday, formatWeekdayTime } from '../format/time.ts'
 import { t } from '../i18n/index.ts'
 import { percent, sailIndexText } from '../weather/WeatherOverview.tsx'
+import { appliedBy, DepartureTip, filteredOut } from './BestDepartures.tsx'
 import { currentSays, startText } from './current.ts'
 import { currentShort, currentText } from './PaceFacts.tsx'
 import { barStart, partsOf, QUARTER, windowsFrom } from './water.ts'
@@ -82,6 +83,17 @@ export function DepartureCard({
     const hour = (Date.parse(d.depart) - start) / HOUR
     return hour >= 0 && hour < 24 ? [{ d, left: `${(hour / 24) * 100}%` }] : []
   })
+  // the hour under the mouse, in the card of the best departures' strip (owner's wish 2026-12-31); touch has none, a tap leaves then
+  const [over, setOver] = useState<{ depart: string; x: number } | null>(null)
+  const tip = over && shown.find(({ d }) => d.depart === over.depart)
+  const point = (e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'mouse') return
+    const pick = e.currentTarget
+    const box = pick.getBoundingClientRect()
+    const time = start + ((e.clientX - box.left) / box.width) * DAY
+    const hour = shown.find(({ d }) => time >= Date.parse(d.depart) && time < Date.parse(d.depart) + HOUR)
+    setOver(hour ? { depart: hour.d.depart, x: pick.offsetLeft + ((Date.parse(hour.d.depart) + HOUR / 2 - start) / DAY) * pick.offsetWidth } : null)
+  }
   const { level } = answer.rating
   const { current: pace, currentRough: rough } = answer.pace
   const spot = says?.spot
@@ -164,7 +176,8 @@ export function DepartureCard({
             </span>
           </div>
         ))}
-        <Pick start={start} at={at} rows={rows.length} onChoose={onChoose} />
+        <Pick start={start} at={at} rows={rows.length} over={tip ? { depart: tip.d.depart, left: tip.left } : null} onPoint={point} onLeave={() => setOver(null)} onChoose={onChoose} />
+        {tip && departures ? <DepartureTip d={tip.d} x={over.x} y={0} out={filteredOut(tip.d, appliedBy(departures))} full /> : null}
         <span className="depart-label" style={{ gridRow: last }} aria-hidden="true">
           {t('water.leave')}
         </span>
@@ -176,16 +189,18 @@ export function DepartureCard({
   )
 }
 
-/** The mark at the chosen departure; a tap anywhere leaves then. For the mouse and touch only, the stepper above does the same for everyone. */
-function Pick({ start, at, rows, onChoose }: { start: number; at: number; rows: number; onChoose: (iso: string) => void }) {
+/** The mark at the chosen departure; a tap anywhere leaves then, a click with the mouse at the hour it shows (`over`). For the mouse and touch only, the stepper above does the same for everyone. */
+function Pick({ start, at, rows, over, onPoint, onLeave, onChoose }: { start: number; at: number; rows: number; over: { depart: string; left: string } | null; onPoint: (e: PointerEvent<HTMLElement>) => void; onLeave: () => void; onChoose: (iso: string) => void }) {
   const pick = (e: MouseEvent<HTMLElement>) => {
+    if (over) return onChoose(over.depart)
     const box = e.currentTarget.getBoundingClientRect()
     if (!box.width) return
     const share = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width))
     onChoose(new Date(start + Math.min(95, Math.floor(share * 96)) * QUARTER).toISOString())
   }
   return (
-    <div className="depart-pick" style={{ gridRow: `1 / span ${rows}` }} onClick={pick} aria-hidden="true">
+    <div className="depart-pick" style={{ gridRow: `1 / span ${rows}` }} onClick={pick} onPointerMove={onPoint} onPointerLeave={onLeave} aria-hidden="true">
+      {over ? <i style={{ left: over.left }} /> : null}
       <b style={{ left: `${(Math.max(0, at - start) / DAY) * 100}%` }} />
     </div>
   )

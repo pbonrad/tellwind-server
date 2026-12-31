@@ -712,7 +712,7 @@ Good to know:
     it the departure.
   - **The box under the departure** shows the next 24 hours as departures (for a later one the 24 hours after them, and so on), a line each for the
     level, the Sail index, the water and the current, with what it is at your departure at the end of each: *Light, 80 %, Enough, −22 min*. One mark through
-    all of them is your departure; a tap anywhere on the lines leaves then. Amber or red is what speaks against it. Water and current are only there where the
+    all of them is your departure; a tap anywhere on the lines leaves then. With the mouse, a card shows what an hour is like: arrival, level, Sail index, water and current; a click leaves at that hour. Amber or red is what speaks against it. Water and current are only there where the
     departure matters for them, so on a lake the box has two lines.
     Where the current is only Open-Meteo's, what it does is *about*: *about −22 min*. On open coasts that is good enough to choose a departure; in river mouths and narrow channels it can be hours off.
     *Best 10:00* leaves at the best of these hours, ranked and filtered as the best departures below: by level, then the Sail index, with enough water, with the
