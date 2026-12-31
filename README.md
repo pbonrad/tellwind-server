@@ -1471,7 +1471,8 @@ Both images are ready-made, for amd64 and arm64:
 `docker compose pull` gets updates. The version you run is shown at the end of the account menu
 and of Settings (logged-in users only), linked to its release notes; Settings also shows the
 plugin's version from its last upload with the API key, and each phone's app version where the app
-sends it. To hear about new releases, use *Watch → Custom → Releases* on GitHub: Tellwind itself
+sends it. After an update, pages and home-screen apps left open load the new version by themselves the
+next time they are looked at; with something unsaved, they offer it instead. To hear about new releases, use *Watch → Custom → Releases* on GitHub: Tellwind itself
 never checks for updates. PostgreSQL stays on major version 17: moving to a new major
 version needs a dump and restore, and will be documented when it's due.
 

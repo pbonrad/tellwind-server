@@ -99,3 +99,34 @@ test('nothing makes a page wider than the screen: long boat names in the header,
   await page.goto('/settings?tab=account')
   await expect(page.getByRole('tab', { name: 'Account' })).toBeInViewport({ ratio: 0.95 })
 })
+
+test('a page left open over a server update loads again by itself, but only offers it while something is typed', async ({ page }) => {
+  await page.goto('/login')
+  await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
+  // the server's page now names other files; the reload itself (a navigation) gets the real one
+  await page.route('**/', async (route) => {
+    if (route.request().isNavigationRequest()) return route.fallback()
+    const res = await route.fetch()
+    await route.fulfill({ response: res, body: (await res.text()).replace(/\/assets\/index-[\w-]+\.js/, '/assets/index-newer.js') })
+  })
+  const comeBack = () => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')))
+  await page.evaluate(() => Object.assign(window, { before: true }))
+  const same = () => page.evaluate(() => 'before' in window)
+
+  await page.getByLabel('Username').fill('someone')
+  const asked = page.waitForResponse((r) => new URL(r.url()).pathname === '/')
+  await comeBack()
+  await asked
+  expect(await same()).toBe(true)
+  await expect(page.getByLabel('Username')).toHaveValue('someone')
+
+  await page.goto('/setup')
+  await page.goto('/login')
+  await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
+  await page.evaluate(() => Object.assign(window, { before: true }))
+  const loaded = page.waitForEvent('load')
+  await comeBack()
+  await loaded
+  expect(await same()).toBe(false)
+  await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
+})

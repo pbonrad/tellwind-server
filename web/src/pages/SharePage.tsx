@@ -8,6 +8,7 @@ import type { MultiLineString, SharedLeg, SharedView, Track } from '../api/schem
 import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
 import { ConnectionBanner } from '../components/ConnectionBanner.tsx'
+import { UpdateBanner } from '../components/UpdateBanner.tsx'
 import { ThemeToggle } from '../components/ThemeToggle.tsx'
 import { BoatStatusLabels, Instruments, MOORING_ZOOM, ValuesFrom, WeatherCard } from '../dashboard/DashboardPage.tsx'
 import { MooringPanel, WeatherNowCard } from '../dashboard/MooringPanel.tsx'
@@ -80,6 +81,7 @@ export function ShareShell({
         </div>
       </header>
       <ConnectionBanner />
+      <UpdateBanner />
       <main id="main" className="content" tabIndex={-1}>
         {children}
       </main>

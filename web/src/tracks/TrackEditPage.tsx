@@ -170,7 +170,7 @@ function Editor({ boatId, track, fixes }: { boatId: string; track: TrackDetail; 
           {t('edit.failed', { message: isApiError(failure) ? failure.message : errorText(failure) })}
         </p>
       ) : null}
-      <div className="form-actions edit-actions">
+      <div className="form-actions edit-actions" data-unsaved={changed || undefined}>
         <Link className="button-quiet" to={trackUrl}>
           {t('common.cancel')}
         </Link>

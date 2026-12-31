@@ -2075,6 +2075,8 @@ export const en = {
   'error.backHome': 'Back to the start',
   'error.retry': 'Try again',
   'error.offline': 'The server cannot be reached. Check the connection and try again.',
+  'update.ready': 'New version of Tellwind.',
+  'update.reload': 'Reload',
   'connection.offline': 'You are offline.',
   'connection.unreachable': 'The server cannot be reached.',
   'connection.kept': 'Showing what was loaded before; it updates once the connection is back.',

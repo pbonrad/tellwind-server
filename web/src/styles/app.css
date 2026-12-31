@@ -713,6 +713,13 @@ select {
 .connection-banner svg {
   color: var(--warning);
 }
+/* a new version is no trouble: not in the warning's colour */
+.update-banner {
+  background: var(--surface-2);
+}
+.update-banner svg {
+  color: var(--primary);
+}
 
 /* invite page: like the setup card; the second button and the log-in line under the main one */
 .invite-card form {
