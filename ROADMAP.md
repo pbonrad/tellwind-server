@@ -639,6 +639,17 @@ Decided and built 2026-12-31.
 
 Open: a second way for long passages, locks and bridges in the rough search.
 
+## Faster suggested routes - Release 0.43.0 (tellwind-server)
+
+Decided and built 2026-12-31.
+
+- The first line of a suggested route is on the map while the rest is worked out, on long passages too.
+- The map data around the home harbour and planned routes is fetched ahead, in the background.
+- The search repeats less work; its lines stay the same.
+- Out of an inlet by the buoyed channel, not over the bar beside it.
+
+Later, if a real route is annoyingly slow: the search in faster code, or fewer rounds.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks and canals in 0.34.0, enough water by departure in 0.36.0. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
