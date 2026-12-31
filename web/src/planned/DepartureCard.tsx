@@ -83,7 +83,7 @@ export function DepartureCard({
     return hour >= 0 && hour < 24 ? [{ d, left: `${(hour / 24) * 100}%` }] : []
   })
   const { level } = answer.rating
-  const pace = answer.pace.current
+  const { current: pace, currentRough: rough } = answer.pace
   const spot = says?.spot
   const rows: Row[] = [
     {
@@ -132,11 +132,11 @@ export function DepartureCard({
             bar: <Parts windows={windowsFrom(start, current!.windows.map((w) => ({ kind: 'current' as const, from: w.from, to: w.to })))} />,
             value: (
               <>
-                <span aria-hidden="true" title={currentText(pace)}>
-                  {currentShort(pace)}
+                <span aria-hidden="true" title={currentText(pace, rough)}>
+                  {currentShort(pace, rough)}
                 </span>
                 <span className="visually-hidden">
-                  {currentText(pace)}, {flow.title}
+                  {currentText(pace, rough)}, {flow.title}
                 </span>
               </>
             ),

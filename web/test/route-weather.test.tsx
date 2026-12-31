@@ -72,7 +72,7 @@ function answer(pts: RouteWeatherPoint[], timeline: RouteWeatherSample[] = []): 
     harbourTides: { departure: null, arrival: null },
     rating: { level: 2, setBy: null, windLevel: 2, seaLevel: 2, broken: false, coveredUntil: null, warnings: [] },
     sailIndex: null,
-    pace: { current: 0, currentKnown: 0, locks: { count: 0, seconds: 0 }, bridges: { count: 0, seconds: 0 }, stops: [], way: 'ready', airHeight: true },
+    pace: { current: 0, currentKnown: 0, currentRough: false, locks: { count: 0, seconds: 0 }, bridges: { count: 0, seconds: 0 }, stops: [], way: 'ready', airHeight: true },
     source: 'open-meteo', simulated: false,
   }
 }

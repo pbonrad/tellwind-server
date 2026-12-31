@@ -714,6 +714,7 @@ Good to know:
     level, the Sail index, the water and the current, with what it is at your departure at the end of each: *Light, 80 %, Enough, −22 min*. One mark through
     all of them is your departure; a tap anywhere on the lines leaves then. Amber or red is what speaks against it. Water and current are only there where the
     departure matters for them, so on a lake the box has two lines.
+    Where the current is only Open-Meteo's, what it does is *about*: *about −22 min*. On open coasts that is good enough to choose a departure; in river mouths and narrow channels it can be hours off.
     *Best 10:00* leaves at the best of these hours, ranked and filtered as the best departures below: by level, then the Sail index, with enough water, with the
     current and arriving in daylight, as your filters say. It is not always the fastest. Where no hour passes the filters there is none.
   - **Enough water** is half a metre more than the boat's draft, plus how far the depths may be off (dark blue); *Just enough* is at least the draft (light blue), else it is
@@ -773,7 +774,7 @@ Good to know:
     the departure, then the one nearest the arrival, with the day where it isn't today). A topic without any value on the route is greyed out.
   - **Charts:** from an hour before departure (or the forecast's first hour) to 6 hours after
     arrival, so leaving earlier or later can be judged, with an arrow every hour for where the wind,
-    waves or current go and the tide rising or falling. The current's curve is dashed where the better forecast has ended and only a rough one is left. Rain shows the amount in the hour as bars
+    waves or current go and the tide rising or falling. The current's curve is dashed and *less certain* where only Open-Meteo's is known: after the better forecast has ended, and on coasts without one. Rain shows the amount in the hour as bars
     and the chance as a line; the tide its sea level, with the harbours' high and low water under
     it. Dragging a chart sideways moves the departure (to the left is later); the forecast for it loads whenever the drag rests, so the curves fill in as you go, and the scale holds until you let go.
     Pointing at a chart moves an outlined boat

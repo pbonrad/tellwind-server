@@ -118,7 +118,7 @@ export interface RouteWeatherValuesDto {
   /** The water's flow: speed (m/s) and where it flows to (rad). */
   currentDrift: number | null
   currentSet: number | null
-  /** The current is Open-Meteo's, where the better forecast at this place has ended. */
+  /** The current is Open-Meteo's, less certain than the better ones (currents/). */
   currentRough?: boolean
   /** Sea level above mean sea level (m), tides included (0.18); null on land. */
   seaLevel: number | null
@@ -220,7 +220,7 @@ function valuesDto(h: ForecastHour): RouteWeatherValuesDto {
     wavePeakPeriod: h.waves?.peakPeriod ?? null,
     currentDrift: h.waterCurrent?.drift ?? null,
     currentSet: h.waterCurrent?.set ?? null,
-    ...(h.waterCurrent?.rough ? { currentRough: true } : {}),
+    ...(h.waterCurrent?.ocean ? { currentRough: true } : {}),
     seaLevel: h.seaLevel,
   }
 }

@@ -1486,8 +1486,8 @@
 }
 .depart-lines {
   display: grid;
-  /* the longest, "Best Wed 07:00", in the last: the lines never move with it */
-  grid-template-columns: auto minmax(0, 1fr) 5.7rem;
+  /* "Best Wed 07:00" fits the last, so the lines never move with it; only "about +1 h 05 min" is longer */
+  grid-template-columns: auto minmax(0, 1fr) minmax(5.7rem, max-content);
   gap: var(--space-2);
   align-items: center;
   font-size: 0.8rem;

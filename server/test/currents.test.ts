@@ -530,11 +530,6 @@ describe('the weather with these currents', () => {
     expect(await drifts(weather([[1, 0], null, null], [[4, 0], [5, 0], [6, 0]]))).toEqual([1, 5, 6])
     expect(await drifts(weather([[1, 0], null, null], null))).toEqual([1, 9, 9])
     expect(await drifts(weather(null, null))).toEqual([9, 9, 9])
-    // Open-Meteo's is rough only where a better one has ended
-    const rough = async (w: CurrentWeather) => (await w.forecast(53, 5)).hours.map((h) => h.waterCurrent?.rough ?? false)
-    expect(await rough(weather([[1, 0], null, null], null))).toEqual([false, true, true])
-    expect(await rough(weather([[1, 0], null, null], [[4, 0], [5, 0], [6, 0]]))).toEqual([false, false, false])
-    expect(await rough(weather(null, null))).toEqual([false, false, false])
     const { waterCurrent, windSpeed } = (await weather([[0, -1]], null).current(53, 5)).values
     expect([waterCurrent!.drift, waterCurrent!.set, windSpeed]).toEqual([1, Math.PI, reading(new Date(T0), {}).values.windSpeed])
   })

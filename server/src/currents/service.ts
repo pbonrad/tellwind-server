@@ -157,7 +157,7 @@ export class CurrentWeather implements WeatherService {
       currents: model.map((m, i) => {
         const flow = forecast?.[i] ?? (Array.isArray(tide) ? tide[i] : null)
         // beyond a forecast that Open-Meteo's is no match for
-        return flow ? currentOf(flow) : tide === 'far' ? null : m && forecast ? { ...m, rough: true } : m
+        return flow ? currentOf(flow) : tide === 'far' ? null : m
       }),
       later: tide === 'later',
     }

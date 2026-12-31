@@ -7,7 +7,8 @@ import type { RoutePoint } from './weather.ts'
  * a departure, by the passage's own clock (`pace.ts`), compared with the fastest one of its tide. Checked against the published
  * departure times for the Wadden Sea: at 5 kn 27 of 31 cost at most 15 min more than the fastest here. A route need not be tidal all
  * the way (Lelystad to Texel): lakes count as without a current, so only its tidal part decides, and the lock before it is
- * where the time matters. Nothing where only Open-Meteo's ocean model knows the current, it is no good near the coast. Never part
+ * where the time matters. Where only Open-Meteo's ocean model knows the current it counts too, marked as less certain (`MOST_OCEAN`; owner,
+ * 2026-12-31: the graph and the arrival have it, so has the box; how good it is: docs/history.md). Never part
  * of the ranking (owner's decision 2026-12-27: quicker is not better), only a filter. For planning, not for navigation. Pure.
  */
 
@@ -21,8 +22,8 @@ export const MATTERS_S = 20 * 60
 export const FAIR_S = 15 * 60
 /** Windows no further apart than this many steps are one: the clock works in steps too. */
 const GAP = 2
-/** More of the way than this with the ocean model's current: nothing is said. */
-const MOST_OCEAN = 0.05
+/** More of the way than this with the ocean model's current: what the current does is "about". */
+export const MOST_OCEAN = 0.05
 /** A lock nearer to where the boat sets out than this (m) says no more than the departure. */
 const LOCK_FROM_M = 2 * 1852
 
@@ -48,7 +49,7 @@ export function currentTimes(clock: Clock, now: number, end: number): CurrentTim
   for (let t = from; t <= end; t += STEP_MS) {
     const p = clock.leave(t)
     // waiting for a lock to be worked is not the current's doing
-    seconds.push(p.known > 0 && p.ocean <= MOST_OCEAN && t + p.seconds * 1000 <= end ? p.seconds - p.stops.reduce((sum, s) => sum + s.wait, 0) : null)
+    seconds.push(p.known > 0 && t + p.seconds * 1000 <= end ? p.seconds - p.stops.reduce((sum, s) => sum + s.wait, 0) : null)
   }
   const longer: (number | null)[] = seconds.map(() => null)
   const limit: number[] = seconds.map(() => 0)

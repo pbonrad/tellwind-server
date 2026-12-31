@@ -29,9 +29,7 @@ export interface Waves {
 export interface WaterCurrent {
   drift: number | null
   set: number | null
-  /** Open-Meteo's, for hours that the better forecast at this place doesn't reach (currents/). */
-  rough?: boolean
-  /** Along a route: Open-Meteo's, not the better ones of currents/; too poor near the coast to say when to leave. */
+  /** Along a route: Open-Meteo's, not the better ones of currents/: shown as less certain. */
   ocean?: boolean
 }
 

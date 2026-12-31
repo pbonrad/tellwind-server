@@ -471,7 +471,7 @@ describe('GET …/routes/{routeId}/weather', () => {
     expect(body.points.every((p: any) => p.weather !== null)).toBe(true)
     expect(Date.parse(body.arrive) - Date.parse(body.depart)).toBeCloseTo((body.distance / DEFAULT_PLANNING_SPEED + body.pace.current) * 1000, -4)
     // the simulator has a current everywhere (0.37); the locks and bridges are not looked up yet
-    expect(body.pace).toMatchObject({ current: expect.any(Number), currentKnown: 1, locks: { count: 0, seconds: 0 }, stops: [], way: 'pending', airHeight: false })
+    expect(body.pace).toMatchObject({ current: expect.any(Number), currentKnown: 1, currentRough: false, locks: { count: 0, seconds: 0 }, stops: [], way: 'pending', airHeight: false })
     expect(body.pace.current).not.toBe(0)
     // the simulator's tide (±0.4 m, 0.18): high and low water at both harbours
     expect(body.harbourTides.departure.before ?? body.harbourTides.departure.after).toMatchObject({ kind: expect.stringMatching(/^(high|low)$/) })

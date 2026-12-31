@@ -26,7 +26,7 @@ import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { openingWindows } from '../registers/hours.ts'
 import { stopDto, stopsOf } from './stops.ts'
-import { currentAt, currentTimes, lockBefore } from './current.ts'
+import { currentAt, currentTimes, lockBefore, MOST_OCEAN } from './current.ts'
 import { bestWindows, departures, rankDepartures, sailIndexOf } from './departures.ts'
 import { AHEAD_MS, alwaysTight, highestWater, mostWaterAt, routeWater, settlesFor, waterAt, type LevelsAt, type WaterChoice } from './water.ts'
 import { backInTime, secondsTo, suggestedStops } from './suggested.ts'
@@ -246,6 +246,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     return {
       current: Math.round(p.current),
       currentKnown: p.known,
+      currentRough: p.ocean > MOST_OCEAN,
       locks: of('lock'),
       bridges: of('bridge'),
       stops: p.stops.map((s) => stopDto(s, depart.getTime(), p.at(s.along))),

@@ -365,7 +365,7 @@ export type RouteWeatherValues = {
   currentDrift: number | null
   /** rad, where the current flows to */
   currentSet: number | null
-  /** The current is Open-Meteo's, where the better forecast at this place has ended (true or missing). */
+  /** The current is Open-Meteo's, less certain than the better ones (true or missing). */
   currentRough?: boolean
   /** m above mean sea level, tides included (0.18; since 0.36.0 from tide gauges where there are any, else a model; not for navigation) */
   seaLevel: number | null
@@ -520,6 +520,8 @@ export type RoutePace = {
   current: number
   /** The share of the way with a forecast of the current; elsewhere (lakes, canals, past the forecast) it counts as none. */
   currentKnown: number
+  /** For more than 5 % of the way the current is only Open-Meteo's: less certain. */
+  currentRough: boolean
   locks: RoutePaceStops
   bridges: RoutePaceStops
   /** In the order passed. A lock with the bridges at it is one, and so are opening bridges within 500 m. */

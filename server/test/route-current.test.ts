@@ -83,14 +83,15 @@ describe('when the current is with the boat (pure, owner 2026-12-29)', () => {
     expect(lockBefore(points, series, [lock(10.5)], { reverse: true, from: 0 })).toBeNull()
     expect(lockBefore(points, series, [lock(1)], { reverse: false, from: 28.5 * NM })).toBeNull()
   })
-  it("only the ocean model's current: nothing; past the better forecast's end not known", () => {
+  it("the ocean model's current counts like the better ones, also past their end (owner, 2026-12-31); the pace says how much of the way", () => {
     const points = north(10)
-    expect(timesOf(points, tide(2, { ocean: () => true })(points))).toBeNull()
-    const c = timesOf(points, tide(2, { ocean: (h) => h > 48 })(points))!
-    expect(hour(c.windows.at(-1)!.to)).toBeLessThan(48)
-    expect(currentAt(c, NOW + 60 * HOUR)).toBeNull()
-    // too short to know a tide's fastest
-    expect(timesOf(points, tide(2, { ocean: (h) => h > 10 })(points))).toBeNull()
+    const known = timesOf(points, tide(2)(points))
+    expect(timesOf(points, tide(2, { ocean: () => true })(points))).toEqual(known)
+    const later = tide(2, { ocean: (h) => h > 48 })(points)
+    expect(timesOf(points, later)).toEqual(known)
+    const clock = routeClock(points, later, { speed, reverse: false })
+    expect(clock.leave(NOW + 10 * HOUR).ocean).toBe(0)
+    expect(clock.leave(NOW + 60 * HOUR).ocean).toBe(1)
   })
   it('waiting for a lock to be worked is not the current', () => {
     const points = north(10)

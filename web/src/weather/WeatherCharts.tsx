@@ -15,7 +15,7 @@ const MODEL_WIND: ChartSeries = { key: 'modelWind', label: t('trackWeather.model
 const WAVES: ChartSeries[] = [{ key: 'waves', label: t('weather.waves'), colorVar: '--series-1', area: true }]
 // the other topics (0.18)
 const CURRENT: ChartSeries[] = [{ key: 'current', label: t('topic.current'), colorVar: '--series-1', area: true }]
-/** With hours by Open-Meteo where the better forecast has ended (`currentRough`): those dashed; the legend reads them all. */
+/** With hours by Open-Meteo, less certain than the better currents (`currentRough`): those dashed; the legend reads them all. */
 const CURRENT_ROUGH: LegendSeries[] = [
   { ...CURRENT[0]!, key: 'current:good', valueKey: 'current' },
   { ...CURRENT[0]!, key: 'current:rough', label: t('current.rough'), dashed: true },

@@ -3385,7 +3385,7 @@ components:
         wavePeakPeriod: { type: [number, 'null'], description: 'Peak period (s; 0.18).' }
         currentDrift: { type: [number, 'null'], description: 'm/s (model estimate)' }
         currentSet: { type: [number, 'null'], description: 'rad, where the current flows to' }
-        currentRough: { type: boolean, description: "The current is Open-Meteo's, where the better forecast at this place has ended (true or missing)." }
+        currentRough: { type: boolean, description: "The current is Open-Meteo's, less certain than the better ones (true or missing)." }
         seaLevel: { type: [number, 'null'], description: 'm above mean sea level, tides included (0.18; since 0.36.0 from tide gauges where there are any, else a model; not for navigation)' }
 
     HarbourTideTurn:
@@ -3544,10 +3544,11 @@ components:
       description: >-
         What the current, locks and bridges do to the time of a planned passage (0.37); already in every time of `RouteWeather`. Rough:
         queues and closures are not in it; the wait for an opening of up to 2 h is, where a register has the times.
-      required: [current, currentKnown, locks, bridges, stops, way, airHeight]
+      required: [current, currentKnown, currentRough, locks, bridges, stops, way, airHeight]
       properties:
         current: { type: integer, description: 's the current adds to the time under way; below 0: saves' }
         currentKnown: { type: number, minimum: 0, maximum: 1, description: 'The share of the way with a forecast of the current; elsewhere (lakes, canals, past the forecast) it counts as none.' }
+        currentRough: { type: boolean, description: "For more than 5 % of the way the current is only Open-Meteo's: less certain." }
         locks: { $ref: '#/components/schemas/RoutePaceStops' }
         bridges: { $ref: '#/components/schemas/RoutePaceStops' }
         stops:

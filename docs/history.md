@@ -626,6 +626,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Arrows by the tide alone are paler with the usual outline, no longer dashed (owner's choice of three): off France all of them are.
 - The tide alone along the German coast after the 48-hour forecast (2026-12-30; owner: "could we use the tide everywhere even though wind is not included"): worked out from BSH's archive and compared with a meter, a shore radar and the model first.
   Within 5 nm of the coast only, as Open-Meteo is as good further out. Holland's coast and the eastern Channel are open: Rijkswaterstaat keeps past forecasts for about two weeks only.
+- Open-Meteo's current counts in the departure box too, marked "about", and "less certain" on the chart instead of "rough" (owner, 2026-12-31: strange to show it in the graph and the arrival but not in the box; Tellwind must work everywhere).
+  Compared with Rijkswaterstaat's model on 13 routes, 18 to 29 December 2026, at 5 kn: on open coasts (Lowestoft to Harwich, Harwich to Ramsgate, Dover to Boulogne, Brighton to Rye, Scheveningen to IJmuiden) 83 to 96 % of the
+  departures it calls good are, 95 % cost at most 22 min more than the best of the tide. Poor through the Marsdiep, the Wadden Sea, the Ems, the Jade and the Elbe, where the tide alone replaces it after the forecast. Leaving it out in narrow
+  water was tried and dropped: it never helped much, made the Solent and Vlissingen worse, and took it from harbour approaches such as Harwich.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

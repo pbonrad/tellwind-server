@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { OnTheWay as OnTheWayData, RoutePace, RouteStop } from '../src/api/schema.gen.ts'
 import { arrivalText } from '../src/planned/closed.ts'
 import { OnTheWay } from '../src/map/OnTheWay.tsx'
-import { PaceFacts } from '../src/planned/PaceFacts.tsx'
+import { currentShort, PaceFacts } from '../src/planned/PaceFacts.tsx'
 import { passingTimes } from '../src/planned/passingTimes.ts'
 
 afterEach(cleanup)
@@ -13,7 +13,7 @@ const MIN = 60_000
 const T0 = Date.UTC(2026, 11, 28, 8)
 const iso = (min: number) => new Date(T0 + min * MIN).toISOString()
 const pace = (more: Partial<RoutePace> = {}): RoutePace => ({
-  current: 0, currentKnown: 1, locks: { count: 0, seconds: 0 }, bridges: { count: 0, seconds: 0 }, stops: [], way: 'ready', airHeight: true, ...more,
+  current: 0, currentKnown: 1, currentRough: false, locks: { count: 0, seconds: 0 }, bridges: { count: 0, seconds: 0 }, stops: [], way: 'ready', airHeight: true, ...more,
 })
 
 const text = (p: RoutePace, opening = false, currentAbove = false) => {
@@ -27,6 +27,11 @@ describe('what adds to the time (0.37)', () => {
   it('the current that saves or costs, locks and bridges, each with its time', () => {
     expect(text(pace({ current: -720, locks: { count: 1, seconds: 1200 }, bridges: { count: 2, seconds: 1200 } }))).toEqual(['Current saves 12 min', '1 lock takes 20 min', '2 bridges take 20 min'])
     expect(text(pace({ current: 3900, locks: { count: 2, seconds: 2400 }, bridges: { count: 1, seconds: 600 } }))).toEqual(['Current costs 1 h 05 min', '2 locks take 40 min', '1 bridge takes 10 min'])
+  })
+  it("by Open-Meteo's current: about", () => {
+    expect(text(pace({ current: -720, currentRough: true, locks: { count: 1, seconds: 1200 } }))).toEqual(['Current saves about 12 min', '1 lock takes 20 min'])
+    expect(currentShort(-2400, true)).toBe('about −40 min')
+    expect(currentShort(-2400)).toBe('−40 min')
   })
   it('the current only once: not here where the box above says it (owner, 2026-12-29)', () => {
     expect(text(pace({ current: -720, locks: { count: 1, seconds: 1200 } }), false, true)).toEqual(['1 lock takes 20 min'])
