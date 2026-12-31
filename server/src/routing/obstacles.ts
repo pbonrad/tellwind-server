@@ -11,12 +11,13 @@ import { structuresIn } from '../seamap/structures.ts'
 import { SEAMAP_ZOOM, tilesAlong } from '../seamap/tiles.ts'
 import type { GetSeamap } from '../seascape/along.ts'
 import { UNKNOWN } from '../seascape/tiles.ts'
+import { Bars } from './bars.ts'
 import type { Canals } from './canals.ts'
 import { Fairways, type WideLeg } from './fairways.ts'
 import { closed as shut } from './grid.ts'
 import { Lanes } from './lanes.ts'
 import type { Router } from './router.ts'
-import { ACROSS_ROW, AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, IN_ROW, MARK_ROW, MIDDLE, MOST_AREA_TILES, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
+import { ACROSS_ROW, AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, IN_ROW, MARK_ROW, MIDDLE, MOST_AREA_TILES, type OVER_BAR, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
 import { insideShoals } from './shoals.ts'
 
 interface Rock {
@@ -78,6 +79,9 @@ export class Obstacles {
   #rowsKnown: SportRows | null = null
   /** Cells right outside of a mapped fairway a line better does not leave (`Fairways.leftBy`). */
   edges: number[] = []
+  /** The bars before inlets, and what they cost outside of the marks (null: nothing). */
+  readonly bars: Bars
+  overBar: (typeof OVER_BAR)[number] | null = null
   /** The cells inside the marks around a shoal. */
   readonly #shoals: Set<number>
 
@@ -89,8 +93,12 @@ export class Obstacles {
     this.#canals = canals
     this.#shoals = insideShoals(router.grid, marks)
     this.fairways = new Fairways(router, opts.draft, inFairways)
+    this.bars = new Bars(router.grid, opts.draft, this.fairways)
     this.#allFairways = fairways !== null
-    if (fairways) this.fairways.set(fairways)
+    if (fairways) {
+      this.fairways.set(fairways)
+      this.fairways.between([])
+    }
   }
 
   /** How many marks and structures are known. */
@@ -283,6 +291,7 @@ export class Obstacles {
       }
     }
     for (const cell of this.#router.walls.cells) if (!slow[cell] && !marked[cell] && !this.fairways.maps(cell)) slow[cell] = BESIDE_WALL
+    if (this.overBar) for (const { cell, on } of this.bars.outside()) if (!slow[cell] && !marked[cell]) slow[cell] = on ? this.overBar.on : this.overBar.near
     this.fairways.price()
   }
 
@@ -412,9 +421,13 @@ export class Obstacles {
       this.#rowsKnown = rows
       this.#router.lanes = rows && Lanes.on(grid, rows)
     }
-    if (!this.#allFairways) this.fairways.set(wideFairwaysIn(this.read))
+    if (!this.#allFairways) {
+      this.fairways.set(wideFairwaysIn(this.read))
+      this.fairways.between(this.channels)
+    }
     if (!lanes && JSON.stringify([channels, gates]) === JSON.stringify([this.channels, this.#gates])) return
     this.channels = channels
+    this.fairways.between(channels)
     this.#gates = gates
     this.#open()
   }

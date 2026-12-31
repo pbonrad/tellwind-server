@@ -15,7 +15,7 @@ import { Obstacles } from './obstacles.ts'
 import { Router } from './router.ts'
 import { Schemes } from './schemes.ts'
 import { atHighWater } from './highwater.ts'
-import { CHANNELS_M, LASTS, LEFT, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, RECOMMENDED, SAFE_WATER, SCHEME, savesEnough, MOST_BLOCKERS, SAVES, SHORTEST, SLOPE_RED, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
+import { BAR, CHANNELS_M, LASTS, LEFT, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, OVER_BAR, RECOMMENDED, SAFE_WATER, SCHEME, savesEnough, MOST_BLOCKERS, SAVES, SHORTEST, SLOPE_RED, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
 
 /**
  * Suggested routes on open water (release 0.33, owner's decisions 2026-12-24): one line, or two when a much shorter one
@@ -196,14 +196,16 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, 
         if (there && 'routes' in there.found) return { ...there, found: { ...there.found, status: 'shallow' } }
       }
       let best = found
-      for (const step of ['unwoven', 'roundRows', 'unwoven', 'staying', 'tidied', 'pastSafeWater'] as const) {
+      for (const step of ['clearOfBars', 'unwoven', 'roundRows', 'unwoven', 'staying', 'tidied', 'pastSafeWater'] as const) {
         best = await search[step](best, ends, costs, last)
       }
       const routes = [best]
       const enough = savesEnough(best.length)
       // straight across land it would not save enough: not looked for
       const least = distances([best.line[0]!, best.line.at(-1)!])[1]! * 0.99
-      const short = best.length - least < enough ? null : await search.route('shortest', ends, SHORTEST, last)
+      const shortest = best.length - least < enough ? null : await search.route('shortest', ends, SHORTEST, last)
+      // a skipper may cut across a bar, but it is not suggested, not as the shortest way either (owner, 2026-12-31)
+      const short = shortest && !search.overBarAgain(shortest, best) ? shortest : null
       if (short && best.length - short.length >= enough) {
         const over = costs === RECOMMENDED ? await search.overSlope(short, best, last) : null
         if (over) routes.splice(0, 1, { ...over, kind: 'short' }, { ...best, kind: 'round' })
@@ -339,6 +341,57 @@ class Search {
       if (round && this.#noWorse(round, found) && round.length <= found.length + Math.min(found.length * SCHEME.share, SCHEME.longer)) best = round
       else schemes!.closed.delete(scheme)
     }
+    return best
+  }
+
+  /** The same route out by the buoyed channel rather than over the bar beside it (`BAR`), where there is such a way; the dearer the bar, the further round. */
+  async clearOfBars(found: SuggestedRoute, ends: [number, number], costs: Costs, last: Last): Promise<SuggestedRoute> {
+    const obstacles = this.#obstacles
+    const was = obstacles.bars.along(found.line)
+    if (was.bar < BAR.least) return found
+    for (const dear of OVER_BAR) {
+      obstacles.overBar = dear
+      const other = await this.route('recommended', ends, costs, last)
+      if (!other || other.length > found.length + BAR.longer || !this.#noWorse(other, found)) continue
+      const is = obstacles.bars.along(other.line)
+      // the steps after this one keep off it as well
+      if (is.bar <= was.bar * BAR.share && is.marked >= was.marked + BAR.marked) return this.#toTheLast(other, ends, costs, last)
+    }
+    obstacles.overBar = null
+    return found
+  }
+
+  /** Whether a route leads over the bar the other one was searched again for. */
+  overBarAgain(route: SuggestedRoute, best: SuggestedRoute): boolean {
+    const { overBar, bars } = this.#obstacles
+    return overBar !== null && bars.along(route.line).bar > bars.along(best.line).bar + BAR.least
+  }
+
+  /** The same route past the last buoys of the channel it goes out by, not between two of a row before (`Bars.left`). */
+  async #toTheLast(found: SuggestedRoute, ends: [number, number], costs: Costs, last: Last): Promise<SuggestedRoute> {
+    const obstacles = this.#obstacles
+    // more marks are known with each line
+    const rows = () => obstacles.bars.rows([...obstacles.laterals.values()])
+    const left = (line: [number, number][]) => obstacles.bars.left(line, rows())
+    const before = obstacles.round
+    const { bar } = obstacles.bars.along(found.line)
+    let best = found
+    let [least, now] = [left(found.line).length, found]
+    let known = before
+    for (let k = 0; k < BAR.looks; k++) {
+      // the whole row, or it only slips out by the gap beside
+      const row = new Set(left(now.line).flat())
+      const all = rows()
+      for (const m of row) for (const [a, b] of all) if (a === m || b === m) row.add(a).add(b)
+      const pairs = all.filter(([a, b]) => row.has(a) && row.has(b) && !obstacles.round.some(([c, d]) => a === c && b === d))
+      if (!pairs.length) break
+      obstacles.round = [...obstacles.round, ...pairs]
+      const other = await this.route('recommended', ends, costs, last)
+      if (!other || other.length > found.length + BAR.last) break
+      now = other
+      if (left(other.line).length < least && this.#noWorse(other, found) && obstacles.bars.along(other.line).bar <= bar + BAR.least) [best, least, known] = [other, left(other.line).length, obstacles.round]
+    }
+    obstacles.round = known
     return best
   }
 

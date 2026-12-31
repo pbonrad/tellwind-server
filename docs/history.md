@@ -639,6 +639,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   forbids drying out and limits the speed, no more. By this legal term only: of 105 reserves in Europe mapped `restricted_entry` 72 are these, and many of the others do limit entry (Hiddensee, Bollen van het Nieuwe Zand, Nørskov Vig, Holnis).
 
 ## Phases
+- Out by the buoyed channel past the bar (owner, 2026-12-31, on a suggestion from Vlieland across the Gronden van Stortemelk: "not sure if this shortcut is a great idea"): up to 5 nm longer for it, then past its last buoys, up to 1 nm more
+  ("it is correct to stay on the safe side"; the skipper is free to take a short cut, but it is not recommended).
+  Vlieland to the German Bight 5.3 nm longer, Ameland to the north 2.8; none of the 57 known routes changed.
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
 (+ weather recording) · 4 read API, login, live dashboard events · 5 trips, sharing, settings, merge/delete
 tracks, exports + imports (GPX, Tellwind JSON, maybe CSV; undoable per import), statistics · 6 web app.

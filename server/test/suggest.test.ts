@@ -354,6 +354,51 @@ describe('suggested routes (0.33)', () => {
     })
   })
 
+  describe('a bar between a harbour and the open sea (Vlieland, 2026-12-31)', () => {
+    // the sea to the north, 3.3 m on the bar, and a buoyed channel of 6 m through it 4 km to the west
+    const coast = (sea: number, bar = 330) => water((set) => {
+      set(0, 0, 255, 110, sea)
+      set(0, 111, 255, 150, bar)
+      set(30, 111, 42, 150, 600)
+      set(0, 215, 255, 255, LAND)
+    })
+    const over = async (grid: Grid, buoys = true, rows = [108, 118, 128, 138, 148, 158]) => {
+      const pairs = rows.flatMap((y) => [['starboard', 32, y], ['port', 40, y]] as const)
+      const marks = pairs.map(([category, x, y]) => ({ layer: 'seamark' as const, type: 1 as const, points: [at(grid, x, y)], properties: { type: 'buoy_lateral', category } }))
+      // every tile has all of them
+      const seamap = async (ids: { x: number; y: number }[]) => ids.map((t) => vectorTile(buoys ? marks : [], 14, t.x, t.y))
+      const { routes } = await go(grid, [110, 185], [110, 12], { seamap })
+      const { line } = routes[0]!
+      return { bar: through(grid, line, grid.depth[130 * grid.width + 200]!), routes, line }
+    }
+
+    it('out by the buoyed channel, not over the bar', async () => {
+      const { bar, routes } = await over(coast(2000))
+      expect(bar).toBeLessThan(2)
+      // nor is the way over it offered as the shortest
+      expect(routes).toHaveLength(1)
+    })
+
+    it('past its last buoy, not out between two of them before', async () => {
+      // the marks go on into the sea, 11 m deep there: enough to turn off sooner
+      const grid = coast(1100)
+      const { line } = await over(grid, true, [58, 68, 78, 88, 98, 108, 118, 128, 138, 148, 158])
+      const cells = line.map((p) => grid.positionOf(...p))
+      // where it comes past the red ones' side, x 40.5, going to the sea
+      const out = cells.slice(1).flatMap((b, k) => {
+        const a = cells[k]!
+        return a.x < 40.5 && b.x > 40.5 && b.y < a.y ? [a.y + ((b.y - a.y) * (40.5 - a.x)) / (b.x - a.x)] : []
+      })
+      expect(out.at(0)).toBeLessThan(58.5)
+    })
+
+    it('straight over it with 3 m under the keel, without a buoyed channel, or on a lake', async () => {
+      expect((await over(coast(2000, 500))).bar).toBeGreaterThan(35)
+      expect((await over(coast(2000), false)).bar).toBeGreaterThan(35)
+      expect((await over(coast(900))).bar).toBeGreaterThan(35)
+    })
+  })
+
   it('straight over the edge of a buoyed fairway to a harbour behind it, not round its last buoy (Oudeschild, 2026-12-28)', async () => {
     const grid = water(() => {})
     const row = (category: string, y: number) => Array.from({ length: 9 }, (_, k) => ({ layer: 'seamark' as const, type: 1 as const, points: [at(grid, 68 + k * 13, y)], properties: { type: 'buoy_lateral', category } }))

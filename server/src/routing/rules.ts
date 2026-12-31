@@ -51,8 +51,8 @@ export const MARKED_LESS = 0.15
 export const OPEN_LESS = 0.05
 /** The least any cell can cost. */
 export const LEAST_COST = 1 - MARKED_LESS
-/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; right beside a breakwater; between two marks of a row the line wove through; in a wide fairway; behind a bank beside one; in a fairway in open water; across a row of marks to go round. */
-export const SLOW_COST = [0, 5, 1.5, 1.5, 3, -MARKED_LESS, 1.5, -OPEN_LESS, 40]
+/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; right beside a breakwater; between two marks of a row the line wove through; in a wide fairway; behind a bank beside one; in a fairway in open water; across a row of marks to go round; over a bar, and near one (`OVER_BAR`). */
+export const SLOW_COST = [0, 5, 1.5, 1.5, 3, -MARKED_LESS, 1.5, -OPEN_LESS, 40, 12, 4]
 /** A canal's line does not pay it, as dams along its banks are mapped as groynes (the Ringvaart at the Kagerplassen). */
 export const BESIDE_WALL = 3
 export const IN_ROW = 4
@@ -71,6 +71,8 @@ export const OPEN_FAIRWAY = 7
  * Its middle is where going on from the edge leads less than so many cells further from it for each cell (`climb`).
  */
 export const FAIRWAY_M = { beside: 2500, gully: 1500, along: 0.3, danger: 1000, climb: 0.5 } as const
+/** Over a bar outside of the buoys, and near one, once a line leads over one: first dear, then less so. */
+export const OVER_BAR = [{ on: 9, near: 10 }, { on: 10, near: 2 }] as const
 /** Beside land means nearer than this. */
 export const SHORE_M = 300
 
@@ -154,6 +156,15 @@ export const MARK_ROW = { apart: 3200, hop: 2778, longer: 500, round: 0.1, most:
  * along the edge, or the line slips out there. Only near a danger at both ends, or with a red or green mark within `marks` (m) of the part outside: a ships' lane in open water without buoys is no reason to keep to it (Houtribsluis). Not taken with more than `turn` degrees of turning in all: no bump for it (Lemmer). It finds what the rows miss: the last buoy before a harbour (Roompot), other channels' marks in between (Helsinki).
  */
 export const LEFT = { hop: 5556, off: 150, beside: 500, turn: 55, most: 4, marks: 750 } as const
+
+/**
+ * Between a harbour or an inlet and the open sea a route stays in the buoyed channel until it is past the bar (owner, 2026-12-31: Vlieland, over the Gronden van Stortemelk with 2 m at the lowest tide), up to `longer` (m) for it.
+ * A bar is water with less than `under` (m) under the keel up to `beside` (m) from the open sea: water of `deep` (cm) with `room` (m) of it all round, looked at in blocks of `block` (m), `most` of each as deep.
+ * Water less than `deep` up to `near` (m) from one is dear as well: no line close along its edge, or between two parts of it.
+ * Only a line over more than `least` (m) of one is searched again. Taken where at most this `share` of that is left and it runs `marked` (m) more between marks: a shoal off a coast without a channel past it is none.
+ * That channel is followed to its end, not left between its last two buoys (owner, 2026-12-31), for up to `last` (m) more: two marks of one colour up to `gap` (m) apart, each with one of the other colour within `across` (m), are not passed between near the sea, looked at `looks` times.
+ */
+export const BAR = { longer: 9260, under: 3, beside: 5556, near: 926, deep: 1000, room: 3704, block: 370, most: 0.9, least: 200, share: 0.5, marked: 500, last: 1852, across: 2000, gap: 3200, looks: 4 } as const
 
 // ---- Marks, structures and areas (obstacles.ts) ----
 

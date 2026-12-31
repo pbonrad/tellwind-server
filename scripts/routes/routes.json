@@ -55,5 +55,7 @@
   "harderwijk-elburg": { "from": [5.62, 52.355], "to": [5.815, 52.455], "why": "Veluwemeer: a narrow buoyed channel through shallow water" },
   "muiden-spakenburg": { "from": [5.075, 52.335], "to": [5.375, 52.265], "airHeight": 11, "why": "Gooimeer and Eemmeer: buoyed channels" },
   "uk-harwich-titchmarsh": { "from": [1.287, 51.949], "to": [1.26, 51.8645], "why": "Hamford Water: the river on the map lies on a bank that falls dry, the deep channel right beside (owner, 2026-12-28)" },
-  "lelystad-stavoren": { "from": [5.408, 52.5015], "to": [5.36, 52.876], "why": "round the row of green-white buoys off Trintelhaven, by its east cardinal mark, not through it (owner, 2026-12-28)" }
+  "lelystad-stavoren": { "from": [5.408, 52.5015], "to": [5.36, 52.876], "why": "round the row of green-white buoys off Trintelhaven, by its east cardinal mark, not through it (owner, 2026-12-28)" },
+  "vlieland-german-bight": { "from": [5.0905, 53.2965], "to": [5.758, 53.577], "why": "out by the buoyed Stortemelk past the bar, not over the Gronden van Stortemelk (owner, 2026-12-31)" },
+  "ameland-north": { "from": [5.76, 53.41], "to": [5.55, 53.62], "why": "out of the inlet by its buoys, not over the bar" }
 }

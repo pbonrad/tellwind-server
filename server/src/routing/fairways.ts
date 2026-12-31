@@ -145,6 +145,9 @@ export class Fairways {
     return best
   }
 
+  /** Between the marks of a channel or a wide fairway, or in one mapped as an area; as of the last `between`. */
+  holds = (cell: number) => this.#mapped.has(cell) || this.#buoyed.has(cell)
+
   /** How far a line runs off the middle of fairways, mapped or buoyed (all of it along the edge, none of it in the middle), and how far outside of them (m). */
   course(line: [number, number][]): { beside: number; outside: number } {
     const { grid } = this.#router
