@@ -228,7 +228,7 @@ function turning(line: [number, number][]): number {
 }
 
 /** Routes one after the other as one. */
-function together(routes: SuggestedRoute[]): SuggestedRoute {
+export function together(routes: SuggestedRoute[]): SuggestedRoute {
   const passed = routes.map((r) => r.passed).filter((p) => p !== null)
   const clear = routes.map((r) => r.clearOfRocks).filter((c) => c !== null)
   return {
@@ -277,9 +277,12 @@ class Search {
     if (through && !obstacles.closed.size) return null
     obstacles.through = through
     for (const radius of radii) {
+      /** What the round before knew and drew. */
+      let known = ''
       for (let k = 0; k < (this.#canals ? MOST_WITH_CANALS : MOST_SEARCHES); k++) {
         this.#opts.signal?.throwIfAborted()
         obstacles.block(radius, ends, costs)
+        const state = this.#router.state(ends[0], ends[1], costs)
         const found = this.#router.search(ends[0], ends[1], costs)
         // closed by rocks: keep less away from them
         if (!found) break
@@ -292,6 +295,10 @@ class Search {
           return drawn
         })
         const onNet = pieces.filter((p) => p.onNet).map((p) => p.path)
+        // the same line from the same knowledge as the round before: no further one leads elsewhere either (out of Split, 2026-12-31: 25 of them)
+        const now = JSON.stringify([state, obstacles.read.length, obstacles.failed, obstacles.marks, line])
+        if (now === known) break
+        known = now
         const before = { toll: this.#tollOf(onNet, lines), channels: obstacles.channels, limited: obstacles.limited.size, marks: obstacles.marks, lanes: this.#router.lanes, walls: this.#router.walls.count }
         await obstacles.look(line, TILE_BUFFER_M)
         for (const points of onNet) this.#canals!.checkAlong(points)
@@ -304,7 +311,10 @@ class Search {
         if (lines.some((l) => this.#crossesBlocked(l))) continue
         if (this.#router.walls.count !== before.walls && lines.some((l) => this.#crossesWall(l))) continue
         // now it is known which wide fairways it goes along
-        if (obstacles.fairways.follow(line)) continue
+        if (obstacles.fairways.follow(line)) {
+          known = ''
+          continue
+        }
         const needed = drawing.needed(line, onNet)
         return {
           kind,

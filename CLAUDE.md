@@ -46,6 +46,7 @@ npm run dev:web          # Vite dev server :5173, proxies /api to :3000 (no chan
 npm run gen:api          # contract/api.yaml → web/src/api/schema.gen.ts (typecheck/CI fail when stale)
 npm run check:sim-routes # simulator harbours/routes on the water (Chrome + OpenFreeMap tiles); new routes: scripts/sim-routes/build.mjs
 npm run check:routes     # 57 known suggested routes all over Europe against scripts/routes/expected.json, about two minutes; `!` = a rule of the marks broken (`-- <name>`; `-- --accept` after looking at a wanted change); after every change of server/src/routing/ or seamap/
+node scripts/routes/long.mjs [<name>…] [--exact] [--at-once 3]   # 18 passages too long for one search (rough.ts, long.ts), pictures in .route-check/long/; look at them after a change of ROUGH in rules.ts; about 7 minutes with --exact
 npm run screenshots      # docs/screenshots/*.png for README and docs/autopilot.md; `-- course` = only those whose name starts so (simulator data only; own server :3400 + DB tellwind_screenshots)
 npm run screenshots -- live-   # the website's first screen (map and wind instrument), on another passage: only in a run of its own
 npm run site             # the website → site/dist (fails on dead links, anchors and missing screenshots)

@@ -1227,8 +1227,18 @@ export type RouteSuggestionInput = {
 }
 
 export type RouteSuggestion = {
-  /** shallow: no way without too shallow water (even at an ordinary high water), the routes go through it as briefly as possible; no_way: the places lie in separate waters (a dam between them, or a bridge too low: `blockers`); no_water: no large enough water within 2 nm of one of them; too_far: more than about 60 to 100 nm apart. */
+  /** shallow: no way without too shallow water (even at an ordinary high water), the routes go through it as briefly as possible; no_way: the places lie in separate waters (a dam between them, or a bridge too low: `blockers`); no_water: no large enough water within 2 nm of one of them; too_far: more than about 400 nm apart, or too far for one search (from about 60 to 100 nm on) without good places to split the way at, or a way for each part. */
   status: "pending" | "ok" | "shallow" | "no_way" | "no_water" | "too_far"
+  /** With pending, how far a passage is that is too long for one search and worked out in parts; the answer comes as soon as it gets further. null: one search, not begun, or done. */
+  progress: {
+    /** plan: a rough way, and where to split it; parts: each by itself; smoothing: once more across each split; depths: along the whole line. */
+    step: "plan" | "parts" | "smoothing" | "depths"
+    /** Parts, or stretches across a split, worked out so far; several may be under way. */
+    done: number
+    of: number
+    /** With parts, the sea the first one still under way crosses, in English, to read only; null: not known. */
+    place: string | null
+  } | null
   /** m, the boat's draft it was worked out for */
   draft: number
   /** m, the boat's height above water its bridges were checked for; null: not known, bridges were not checked. */

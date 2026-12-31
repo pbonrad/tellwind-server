@@ -39,7 +39,8 @@ import {
   type End,
   type Point,
 } from './editLine.ts'
-import { useChangeLine, useCourse, useDrawnWay, useDrawRoute, useRoutes, useSuggestRoute, type DrawnWay } from './queries.ts'
+import { useChangeLine, useCourse, useDrawnWay, useDrawRoute, useRoutes, useSuggestRoute, type DrawnWay, type SearchProgress } from './queries.ts'
+import { Elapsed, PassageLine, progressText } from './PassageProgress.tsx'
 
 /** Phones and tablets: the map fills the screen while drawing (owner's decision 2026-12-24). */
 const FULL = '(max-width: 899px), (pointer: coarse)'
@@ -105,6 +106,9 @@ interface Suggest {
   /** The one drawn. */
   chosen: number
   owner: boolean
+  /** While working: how far, and since when (ms). */
+  progress: SearchProgress
+  since: number
   ask: () => void
   stop: () => void
   choose: (index: number) => void
@@ -226,6 +230,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const canSuggest = useSession().data?.suggestRoutes ?? false
   const suggestRoute = useSuggestRoute(boat.id)
   const search = useRef<AbortController | null>(null)
+  const [searched, setSearched] = useState<{ progress: SearchProgress; since: number }>({ progress: { leg: 0, legs: 1, now: null }, since: 0 })
   const [how, setHow] = useState(storedHow)
   /** The two points last asked about without a press: back at them (Undo, Cancel) nothing is asked again. */
   const tried = useRef('')
@@ -316,8 +321,10 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     search.current?.abort()
     const stop = new AbortController()
     search.current = stop
+    const since = Date.now()
+    setSearched({ progress: { leg: 0, legs: at.length - 1, now: null }, since })
     suggestRoute.mutate(
-      { places: at.map((i) => drawing.points[i]!), signal: stop.signal },
+      { places: at.map((i) => drawing.points[i]!), signal: stop.signal, onProgress: (progress) => !stop.signal.aborted && setSearched({ progress, since }) },
       {
         onSuccess: (answers) => {
           if (stop.signal.aborted) return
@@ -441,6 +448,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       chosen,
       owner: boat.role === 'owner',
       ask: () => ask(),
+      ...searched,
       stop: () => {
         search.current?.abort()
         suggestRoute.reset()
@@ -691,14 +699,13 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   }
   if (s.state === 'working') {
     return (
-      <p className="editor-suggesting" role="status">
-        <span className="editor-working">
-          <span className="spinner" aria-hidden="true" />
-          {t('suggest.working')}
+      <p className="editor-suggesting">
+        <span className="spinner" aria-hidden="true" />
+        {/* said aloud: each new step, not every second */}
+        <span className="editor-working" role="status">
+          {progressText(s.progress)}
         </span>
-        <button type="button" className="link-button" onClick={s.stop}>
-          {t('common.cancel')}
-        </button>
+        <Elapsed since={s.since} />
       </p>
     )
   }
@@ -952,13 +959,20 @@ function PointList({ editor }: { editor: RouteEditor }) {
   )
 }
 
-/** Over the map while a way is looked for (owner's wish 2026-12-25); in words for a screen reader below, with Cancel. */
+/** Over the map while a way is looked for (owner's wish 2026-12-25), very visible (2026-12-31); in words for a screen reader below. "Stop": the Cancel above the map on phones leaves the editor. */
 export function MapWorking({ editor }: { editor: RouteEditor | null }) {
   if (editor?.suggest?.state !== 'working') return null
+  const { progress, since, stop } = editor.suggest
   return (
-    <div className={`map-working${editor.map.full ? ' map-working-full' : ''}`} aria-hidden="true">
-      <span className="spinner" />
-      {t('suggest.working')}
+    <div className={`map-working${editor.map.full ? ' map-working-full' : ''}`}>
+      <p className="map-working-words" aria-hidden="true">
+        <span>{progressText(progress)}</span>
+        <Elapsed since={since} />
+      </p>
+      <PassageLine progress={progress} />
+      <button type="button" className="button-secondary" onClick={stop}>
+        {t('suggest.stop')}
+      </button>
     </div>
   )
 }

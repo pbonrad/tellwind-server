@@ -51,6 +51,20 @@ const cellOf = (x: number, y: number) => {
   return cy * 2000 + cx
 }
 
+/** A ring as `encode` in scripts/countries/geometry.mjs wrote it, in degrees. */
+export function decodeRing(flat: number[]): Float64Array {
+  const out = new Float64Array(flat.length)
+  let x = 0
+  let y = 0
+  for (let i = 0; i < flat.length; i += 2) {
+    x += flat[i]!
+    y += flat[i + 1]!
+    out[i] = x / 1e4
+    out[i + 1] = y / 1e4
+  }
+  return out
+}
+
 /** `edges`: also index the outlines, to find the nearest coast. */
 function load(name: 'countries' | 'waters', withEdges: boolean): Index {
   const file = new URL(`../../data/${name}.json.gz`, import.meta.url)
@@ -67,18 +81,7 @@ function load(name: 'countries' | 'waters', withEdges: boolean): Index {
   for (const c of data.countries) {
     const country = codes.push(c.code) - 1
     for (const encoded of c.polygons) {
-      const rings = encoded.map((flat) => {
-        const out = new Float64Array(flat.length)
-        let x = 0
-        let y = 0
-        for (let i = 0; i < flat.length; i += 2) {
-          x += flat[i]!
-          y += flat[i + 1]!
-          out[i] = x / 1e4
-          out[i + 1] = y / 1e4
-        }
-        return out
-      })
+      const rings = encoded.map(decodeRing)
       const outline = rings[0]!
       let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity]
       for (let i = 0; i < outline.length; i += 2) {
@@ -108,7 +111,7 @@ function load(name: 'countries' | 'waters', withEdges: boolean): Index {
 const landIndex = () => (land ??= load('countries', true))
 const watersIndex = () => (waters ??= load('waters', false))
 
-function inRing(ring: Float64Array, x: number, y: number): boolean {
+export function inRing(ring: Float64Array, x: number, y: number): boolean {
   let inside = false
   for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
     const xi = ring[i]!

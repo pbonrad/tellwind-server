@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { loadConfig } from '../src/config.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { Suggester, type SuggesterOptions } from '../src/routing/suggester.ts'
+import { searchesAtOnce, Suggester, type SuggesterOptions } from '../src/routing/suggester.ts'
 import { call, login } from './helpers/api.ts'
 import { resetData, TEST_DATABASE_URL, testPool } from './helpers/db.ts'
 import { startServer } from './helpers/server.ts'
@@ -105,10 +105,39 @@ describe('suggested routes: API and thread (0.33)', () => {
     const { suggester } = await start({ forgottenMs: 100 })
     const job = (i: number) => ({ from: KORNWERDERZAND, to: [5.3, 52.98 + i / 1000] as [number, number], draft: 1.9, airHeight: null, beam: null, speed: 2.5 })
     const first = await Promise.all([0, 1, 2, 3, 4, 5, 6].map((i) => suggester.ask(job(i), 1)))
-    expect(first).toEqual(['pending', 'pending', 'pending', 'pending', 'pending', 'pending', 'busy'])
+    expect(first).toEqual([...Array.from({ length: 6 }, () => ({ pending: null })), 'busy'])
     await new Promise((resolve) => setTimeout(resolve, 400))
     // all forgotten: this one's turn comes at once
     expect(await suggester.ask(job(6), 10_000)).toMatchObject({ status: 'ok' })
+  })
+
+  it('a passage too long for one search is worked out in parts and says how far it is', async () => {
+    // the same two places, the limit made too small for them
+    const { ask, suggester } = await start({ mostCells: 1000, atOnce: 2 }, 1)
+    expect((await ask()).body).toMatchObject({ status: 'pending', progress: { step: 'plan', done: 0, of: 1 }, routes: [] })
+    const job = { from: KORNWERDERZAND, to: SOUTH, draft: 1.9, airHeight: null, beam: null, speed: 2.5 }
+    // another search goes before parts still waiting
+    const other = await suggester.ask({ ...job, to: [5.3, 52.985] }, 30_000)
+    expect(other).not.toBe('busy')
+    const again = await start({ mostCells: 1000 })
+    const steps: string[] = []
+    let found: Answer & { progress: { step: string } | null }
+    // it answers as soon as there is something new to say
+    do {
+      found = (await again.ask()).body as typeof found
+      if (found.progress) steps.push(found.progress.step)
+    } while (found.status === 'pending')
+    expect(steps.length).toBeGreaterThan(0)
+    expect(found).toMatchObject({ status: 'ok', progress: null, moved: { start: 0, end: 0 }, routes: [{ kind: 'recommended', depths: { status: 'ready', tooShallow: 0 } }] })
+    expect(found.routes[0]!.coordinates[0]).toEqual(KORNWERDERZAND)
+    expect(found.routes[0]!.coordinates.at(-1)).toEqual(SOUTH)
+  })
+
+  it('so many at a time as the machine has room for, or as asked', () => {
+    const GB = 1024 ** 3
+    expect([searchesAtOnce(8, 16 * GB), searchesAtOnce(8, 4 * GB), searchesAtOnce(2, 16 * GB), searchesAtOnce(1, GB)]).toEqual([3, 2, 1, 1])
+    const env = { DATABASE_URL: 'postgres://x' }
+    expect([loadConfig(env), loadConfig({ ...env, ROUTING_AT_ONCE: '0' }), loadConfig({ ...env, ROUTING_AT_ONCE: '2' })].map((c) => c.routingAtOnce)).toEqual([null, null, 2])
   })
 
   it('under `node --watch` (npm run dev), where Node sends messages of its own from the thread', async () => {

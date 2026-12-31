@@ -632,6 +632,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   water was tried and dropped: it never helped much, made the Solent and Vlissingen worse, and took it from harbour approaches such as Harwich.
 - The hour under the mouse in the departure box (owner, 2026-12-31): the card of the best departures' strip, with "Enough water" and "With the current" too; a click leaves at the hour it shows, a tap on a touch screen still at the quarter.
 - Looking for what is on the way is seen (owner, 2026-12-31): a box with a turning ring (`Working`) instead of a grey line, 0.3 s after the check starts instead of 1.5 s.
+- Suggested routes up to about 400 nm (owner, 2026-12-31: "can we somehow find a spot automatically?"): split at spots in open water found by a rough search, the parts worked out several at a time, joined and smoothed. One route only, no
+  second way; 60 s for each part, no limit for the whole; no partial line on the map, as the smoothing still moves it. Tried on 18 public passages from Norway to Greece (`scripts/routes/long.json`).
+- A route being worked out is very visible (owner, 2026-12-31): a small sailing boat, chosen of three drawings, with the step in words and the seconds. Names of seas, "does not need to be fully correct, just nice to read"; no "part 3 of 4", the boat shows it.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

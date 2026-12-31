@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import FlatQueue from 'flatqueue'
 import { SPARE_M } from '../seascape/along.ts'
 import { DRYING, UNKNOWN } from '../seascape/tiles.ts'
@@ -42,6 +43,11 @@ interface Step {
   /** The cells it passes; null: straight to the next. */
   by: [{ dx: number; dy: number }, { dx: number; dy: number }] | null
 }
+
+/** A number for an object, the same for as long as it lives. */
+const ids = new WeakMap<object, number>()
+let lastId = 0
+const idOf = (o: object): number => ids.get(o) ?? (ids.set(o, ++lastId), lastId)
 
 /** Straight and diagonally, then (from 8 on) the eight between those: two cells ahead and one aside. */
 const STEPS: Step[] = [
@@ -91,8 +97,15 @@ export class Router {
   readonly #from: Int8Array
   #done: Uint8Array
   #network: Network | null = null
-  /** The network's points by cell. */
+  /** The network's points by cell, and 1 where a cell has some. */
   readonly #within = new Map<number, number[]>()
+  #hasPoints: Uint8Array
+  /** `STEPS` on this grid, as numbers side by side: the cells to go on to, and those a step passes. */
+  readonly #steps: { to: Int32Array; first: Int32Array; second: Int32Array; length: Float64Array }
+  /** Where routes start and end, by what it was worked out from (`state`): a few numbers each. */
+  readonly #ends = new Map<string, [number, number] | 'none' | 'apart'>()
+  /** The last search and what it was worked out from. */
+  #last: { state: string; found: { path: number[]; costs: number[] } | null } | null = null
 
   constructor(grid: Grid, draftM: number) {
     this.grid = grid
@@ -117,6 +130,10 @@ export class Router {
     this.#known = new Float64Array(cells)
     this.#cost = new Float32Array(cells)
     this.#from = new Int8Array(cells)
+    this.#hasPoints = new Uint8Array(cells)
+    const offsets = (of: (s: Step) => { dx: number; dy: number }) => Int32Array.from(STEPS, (s) => of(s).dy * grid.width + of(s).dx)
+    const none = { dx: 0, dy: 0 }
+    this.#steps = { to: offsets((s) => s), first: offsets((s) => s.by?.[0] ?? none), second: offsets((s) => s.by?.[1] ?? none), length: Float64Array.from(STEPS, (s) => s.length) }
     this.#done = new Uint8Array(cells)
   }
 
@@ -132,9 +149,11 @@ export class Router {
   connect(network: Network): void {
     this.#network = network
     this.#within.clear()
+    this.#hasPoints.fill(0)
     network.x.forEach((x, point) => {
       const cell = this.#cellAt(x, network.y[point]!)
       if (cell < 0) return
+      this.#hasPoints[cell] = 1
       const there = this.#within.get(cell)
       if (there) there.push(point)
       else this.#within.set(cell, [point])
@@ -261,9 +280,34 @@ export class Router {
   /** Whether a channel is needed here: too shallow, closed or not known without it. */
   needsChannel = (i: number) => this.isRed(i) || this.grid.depth[i]! >= DOUBTFUL
 
+  /** Everything a search depends on, as a short text: the same again finds the same way. */
+  state(start: number, end: number, costs: Costs): string {
+    const hash = createHash('sha1')
+    for (const cells of [this.blocked, this.channel, this.beside, this.marked, this.slow, this.barred, this.#besideMarked]) hash.update(cells)
+    const net = this.#network
+    if (net) hash.update(new Uint8Array(net.cost.buffer, net.cost.byteOffset, net.cost.byteLength))
+    // schemes, lanes and the network are replaced, never changed; but which schemes are closed is
+    const which = [this.schemes, this.lanes, net].map((o) => (o ? idOf(o) : 0))
+    hash.update(JSON.stringify([start, end, costs, this.barredCost, this.walls.count, which]))
+    return hash.digest('base64')
+  }
+
   /** The cheapest way between two cells or points of the network, as those passed one after the other; null: there is none. */
   search(start: number, end: number, costs: Costs): { path: number[]; costs: number[] } | null {
+    const state = this.state(start, end, costs)
+    if (this.#last?.state === state) {
+      // what `costThen` was asked since may be of other water
+      this.#known.fill(-1)
+      this.#knownFor = costs
+    } else this.#last = { state, found: this.#searched(start, end, costs) }
+    return this.#last.found
+  }
+
+  #searched(start: number, end: number, costs: Costs): { path: number[]; costs: number[] } | null {
     const { width, height } = this.grid
+    const known = this.#known
+    const hasPoints = this.#hasPoints
+    const { to, first: firstOf, second: secondOf, length: lengthOf } = this.#steps
     this.#known.fill(-1)
     this.#knownFor = costs
     const cost = this.#cost.fill(Infinity)
@@ -313,7 +357,7 @@ export class Router {
         }
         continue
       }
-      for (const point of (net && this.#within.get(i)) ?? []) {
+      for (const point of net && hasPoints[i] ? this.#within.get(i)! : []) {
         const g = cost[i]! + CHANGE_COST
         if (done[cells + point] || g >= cost[cells + point]! || this.walled(i, cells + point)) continue
         cost[cells + point] = g
@@ -321,24 +365,39 @@ export class Router {
         queue.push(cells + point, g + left(cells + point))
       }
       const x = i % width
-      const y = Math.floor(i / width)
+      const y = (i - x) / width
       const near = this.walls.isNear(i)
-      for (let k = 0; k < STEPS.length; k++) {
-        const { dx, dy, length, by } = STEPS[k]!
-        if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue
-        const j = i + dy * width + dx
+      const inside = x > 1 && y > 1 && x < width - 2 && y < height - 2
+      const soFar = cost[i]!
+      // the innermost loop of all: a few million cells times sixteen
+      for (let k = 0; k < 16; k++) {
+        const j = i + to[k]!
+        if (!inside) {
+          const { dx, dy } = STEPS[k]!
+          if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue
+        }
         if (done[j]) continue
-        let c = this.costThen(j, costs)
+        let c = known[j]!
+        if (c < 0) c = known[j] = this.costOf(j, costs)
         if (!c) continue
+        const length = lengthOf[k]!
+        const { by } = STEPS[k]!
         if (by) {
+          // no better however cheap the cells beside are
+          if (soFar + length * (k >= 8 ? c / 2 : c) >= cost[j]!) continue
           // the two cells beside the step must be open too; a long one leads through them
-          const first = this.costThen(i + by[0].dy * width + by[0].dx, costs)
-          const second = first && this.costThen(i + by[1].dy * width + by[1].dx, costs)
+          const f = i + firstOf[k]!
+          let first = known[f]!
+          if (first < 0) first = known[f] = this.costOf(f, costs)
+          if (!first) continue
+          const s = i + secondOf[k]!
+          let second = known[s]!
+          if (second < 0) second = known[s] = this.costOf(s, costs)
           if (!second) continue
           if (k >= 8) c = c / 2 + (first + second) / 4
         }
-        if (byCourse) c += this.courseCost(j, dx, dy)
-        const g = cost[i]! + length * c
+        if (byCourse) c += this.courseCost(j, STEPS[k]!.dx, STEPS[k]!.dy)
+        const g = soFar + length * c
         if (g < cost[j]! && !(near && this.#stepWalled(i, j, STEPS[k]!))) {
           cost[j] = g
           from[j] = k
@@ -472,6 +531,13 @@ export class Router {
    * enough, the pair moved least. Waters the network leads between are one. `none`: no such water near one of them; `apart`: only in different ones.
    */
   ends(from: number, to: number, costs: Costs): [number, number] | 'none' | 'apart' {
+    const state = this.state(from, to, costs)
+    let found = this.#ends.get(state)
+    if (!found) this.#ends.set(state, (found = this.#endsIn(from, to, costs)))
+    return found
+  }
+
+  #endsIn(from: number, to: number, costs: Costs): [number, number] | 'none' | 'apart' {
     const { water, sizes } = this.waters(costs)
     const least = WATER_M2 / this.grid.cellM ** 2
     const net = this.#network

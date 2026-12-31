@@ -646,14 +646,16 @@ Good to know:
   another route. What is too shallow or tight, on land, over a breakwater, close to a rock or in a prohibited area is
   marked while you draw (see *Depths and rocks on the way* below). For planning, not for navigation: check the route on a chart.
 - <a id="suggested-routes"></a>**Suggested routes** (only with `ROUTING_ENABLED=true`, and with the boat's draft in Settings → Boat → details): *Create* → *Automatic*,
-  then tap the start and the end (another tap moves the end; after points set by hand, their first and last count). The first time in an area takes up to half a minute, while depths and marks are fetched; then a few seconds. The line
+  then tap the start and the end (another tap moves the end; after points set by hand, their first and last count). The first time in an area takes up to half a minute, while depths and marks are fetched; then a few seconds. A long passage, up to about
+  400 nm, is worked out in parts and joined to one route: that takes a minute or more, the first time in an area a few.
+  While it works, a small boat over the map shows how far it is, with the step in words ("Crossing the English Channel…"), the time so far and *Stop*. The line
   goes into the drawing, to change, save or undo; a shorter way, where one saves 3 nm and a fifth, is grey on the map, a click takes it.
   *Calculate again* on a route's page, or beside Undo and Redo while changing it, suggests a new line between its start and end; the old one stays until you save.
   - **Another start or end:** drag it to its new place. The part beside it is worked out again by itself, further back the further you moved it; the rest of the line, points to pass and points set by hand stay. Undo takes the new part back.
   - **Another way:** drag the line to where you want to pass. That moves only this point, and nothing is calculated. Then tap the ring beside it,
     *Route through here*: the way up to the next fixed point on each side (the start, the end or another such point) is worked out again. Points you
     moved or added by hand stay, and the new way goes through them; delete one with the bin if it is in the way. *Calculate again* does without them, and so does the ring once the route was saved and opened again. The point is now fixed and drawn as a ring; moved again, the ring is paler until you tap *Route through here* once more. It is saved with the route, and *Calculate again* goes through it. A route can have up to 25.
-    One on land or in too shallow water moves to the nearest water that fits. Places too far apart for one suggestion can be joined this way.
+    One on land or in too shallow water moves to the nearest water that fits.
   - A start or end in a harbour too shallow for the boat at the lowest tide: the way there is worked out for high water. Within 5 nm of it the line
     no longer goes round water that is only a little too shallow, but still avoids flats that fall dry where it can. It says how much tide
     the way needs; once saved the Weather tab shows when there is enough, which may be on few days or never.
@@ -1459,6 +1461,7 @@ Set these in `.env`:
 | `DEPTHS_ENABLED` | `true` | Depths along planned routes: the server fetches [Open Waters Seascape](https://openwaters.io/charts/seascape/) tiles along each route. `false` = nothing is fetched and no depths are shown |
 | `SOUNDINGS_ENABLED` | `true` | Official soundings on top of those depths, so far the Netherlands (Rijkswaterstaat): newer, above all in channels. Fetched only for routes there; needs `DEPTHS_ENABLED` |
 | `ROUTING_ENABLED` | `false` | *Automatic* when creating a route: a suggested line between two places by the depths, for the boat's draft at the lowest tide, off land, mapped rocks, wind turbines, areas with entry prohibited and the wrong side of cardinal marks. Where the depths show no way because the survey is too coarse, it follows channels marked in red and green. For planning only: it knows no tides, and no bridges or traffic separation schemes missing on the map, so check it on a chart. Needs `DEPTHS_ENABLED`, and up to about 400 MB of memory for some seconds each time: not for a small computer such as a Raspberry Pi |
+| `ROUTING_AT_ONCE` | by the machine | How many searches for suggested routes run at the same time, each with up to about 400 MB of memory. A long passage is worked out in parts, so more at once make it faster. Empty: 1 to 3, one for every 2 GB of memory and never more than the cores less one |
 
 ### Images and updates
 

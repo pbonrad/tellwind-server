@@ -58,8 +58,8 @@ export interface Grid {
   placeAt(x: number, y: number): [number, number]
 }
 
-/** The tiles around two places ([lon, lat]); null: too far apart. */
-export function areaAround(from: number[], to: number[]): Area | null {
+/** The tiles around two places ([lon, lat]); null: too far apart, more than `most` cells. */
+export function areaAround(from: number[], to: number[], most = MAX_CELLS): Area | null {
   const n = 2 ** DEPTH_ZOOM
   const south = Math.min(from[1]!, to[1]!)
   const north = Math.max(from[1]!, to[1]!)
@@ -71,7 +71,7 @@ export function areaAround(from: number[], to: number[]): Area | null {
   // across the date line: not now
   if (x0 < 0 || x1 >= n) return null
   const area = { x: x0, y: y0, columns: x1 - x0 + 1, rows: y1 - y0 + 1 }
-  return area.columns * area.rows * CELLS * CELLS > MAX_CELLS ? null : area
+  return area.columns * area.rows * CELLS * CELLS > most ? null : area
 }
 
 /** An empty grid (all land) over an area. */

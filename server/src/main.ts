@@ -32,7 +32,7 @@ import { TideGauges } from './tides/gauges.ts'
 import { WaterLevels } from './tides/levels.ts'
 import { TidalWeather } from './tides/service.ts'
 import type { LevelsAt } from './planned/water.ts'
-import { Suggester } from './routing/suggester.ts'
+import { searchesAtOnce, Suggester } from './routing/suggester.ts'
 import { parseChannel } from './notify/channels/index.ts'
 import { ServerChannels } from './notify/server-channels.ts'
 import { WebPush } from './notify/push.ts'
@@ -88,7 +88,7 @@ const depths = seascape ? new Depths(seascape, seamapTiles && ((wanted, signal) 
 const registers = config.registersEnabled ? new WaterwayRegisters(pool, [netherlands()]) : undefined
 const suggester =
   config.routingEnabled && config.depthsEnabled
-    ? new Suggester({ databaseUrl: config.databaseUrl, seascapeUrl: config.seascapeTilesUrl, soundings: config.soundingsEnabled, seamapUrl: config.seamapEnabled ? config.seamapTilesUrl : null })
+    ? new Suggester({ atOnce: config.routingAtOnce ?? searchesAtOnce(), databaseUrl: config.databaseUrl, seascapeUrl: config.seascapeTilesUrl, soundings: config.soundingsEnabled, seamapUrl: config.seamapEnabled ? config.seamapTilesUrl : null })
     : undefined
 const shared = { ...(depths ? { depths } : {}), ...(weatherNow ? { weatherNow } : {}), ...(routeForecasts ? { routeForecasts } : {}) }
 const waterLevels: LevelsAt | undefined = levels ? (...at) => levels.at(...at) : config.simulatedWeather && config.tidesEnabled ? simulatedLevels : undefined

@@ -1,0 +1,20 @@
+{
+  "ijmuiden-helgoland": { "from": [4.558, 52.459], "to": [7.893, 54.174], "why": "along the coast, the usual way over the limit" },
+  "ijmuiden-harwich": { "from": [4.558, 52.459], "to": [1.32, 51.935], "why": "across the North Sea with its lanes and banks" },
+  "denhelder-newcastle": { "from": [4.72, 52.97], "to": [-1.39, 55.01], "why": "wide open water" },
+  "dunkirk-cherbourg": { "from": [2.34, 51.065], "to": [-1.62, 49.66], "why": "the Dover Strait and its lanes" },
+  "falmouth-camaret": { "from": [-5.03, 50.13], "to": [-4.6, 48.29], "why": "across the Channel, round Ushant" },
+  "cherbourg-dublin": { "from": [-1.62, 49.66], "to": [-6.1, 53.34], "why": "round Land's End: the way leaves the box around both ends" },
+  "brest-lacoruna": { "from": [-4.75, 48.32], "to": [-8.4, 43.4], "why": "Biscay, the longest" },
+  "skagen-oslo": { "from": [10.6, 57.72], "to": [10.6, 59.7], "why": "open water, then a fjord" },
+  "kiel-copenhagen": { "from": [10.18, 54.45], "to": [12.65, 55.7], "why": "islands and narrow sounds on every way" },
+  "warnemuende-visby": { "from": [12.08, 54.2], "to": [18.27, 57.64], "why": "the Baltic, past the Kadetrinne" },
+  "stockholm-mariehamn-helsinki": { "from": [18.92, 59.283], "to": [24.95, 60.12], "why": "skerries at both ends" },
+  "genoa-ajaccio": { "from": [8.92, 44.38], "to": [8.7, 41.9], "why": "deep water, a coast at the end" },
+  "split-corfu": { "from": [16.4, 43.49], "to": [19.93, 39.64], "why": "islands, then the open Adriatic" },
+  "athens-rhodes": { "from": [23.6, 37.92], "to": [28.24, 36.46], "why": "islands all over the way" },
+  "borkum-moerdijk": { "from": [6.4, 53.62], "to": [4.6, 51.68], "why": "an inland end, behind a lock" },
+  "control-ijmuiden-lowestoft": { "from": [4.558, 52.459], "to": [1.78, 52.47], "control": true, "why": "fits in one: split all the same, to compare" },
+  "control-lymington-cherbourg": { "from": [-1.503, 50.735], "to": [-1.62, 49.66], "control": true, "why": "the same, with lanes across" },
+  "control-warnemuende-klintholm": { "from": [12.08, 54.2], "to": [12.465, 54.935], "control": true, "why": "the same, in the Baltic" }
+}

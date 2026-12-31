@@ -295,3 +295,20 @@ export const TO_LAND = { least: 500, times: 2, most: 5000 }
 /** A single bridge crosses water at most so wide; one mapped as a point where the water is narrowest, in so many directions. */
 export const SINGLE_M = 1000
 export const DIRECTIONS = 16
+
+// ---- Passages too long for one search (rough.ts, long.ts) ----
+
+/**
+ * Tried out on the 18 passages of scripts/routes/long.json (31 December 2026), none of them measured further. Longer than `longest` (m, about 400 nm; owner) stays too far, as does an overview of more than `cells`. Around both ends it takes
+ * at least `margin` (m) of water, and this `share` of their distance; an end is moved at most `moved` (m), as harbours are not on the overview. A cell costs its length, more `near` (m) the `shore`, where too `shallow`, and where `unknown`;
+ * of the way at most so many `corners` are looked at to straighten it. A part's area is at most this share (`area`) of the search's limit: smaller ones are faster by more than there are more of them. None is shorter than `part` (m), and the rough way
+ * stays `inside` the 10 nm the search sees around its ends (m); of different lengths they cost more (`uneven`). Spots are looked at every `step` (m); one lies at least `least` (m) from land and from water under `deep` (cm), beyond `clear` more is no better, `lane` (m)
+ * from ships' lanes along the way, `marks` (m) from marks and structures. Across a split the way is worked out again from up to `seam` (m) on each side, less than `half` of the part, and taken unless it is more than `spared` (m) longer; a bridge is on a line within `passes` (m).
+ */
+export const ROUGH = {
+  longest: 740_800, cells: 12_000_000, margin: 74_080, share: 0.35, moved: 14_816,
+  near: 3704, shore: 0.5, shallow: 8, unknown: 3, corners: 400,
+  area: 0.4, part: 9260, inside: 14_816, uneven: 0.5,
+  step: 926, least: 1852, clear: 9260, deep: 1000, lane: 1852, marks: 926,
+  seam: 22_224, half: 0.45, spared: 50, passes: 200,
+} as const

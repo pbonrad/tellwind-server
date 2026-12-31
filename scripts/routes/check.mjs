@@ -5,64 +5,12 @@
  * `.route-check/` (gitignored), so that a change of the map changes nothing here. Public passages only, never the owner's.
  */
 import { availableParallelism } from 'node:os'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { deflateSync, inflateSync } from 'node:zlib'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
+import { all, CACHE, read, soundings, source } from './tiles.mjs'
 
-const ROOT = new URL('../../', import.meta.url)
-const CACHE = new URL('.route-check/', ROOT)
 const EXPECTED = new URL('expected.json', import.meta.url)
-const TILES = 'https://tiles.openwaters.io'
-const read = (url) => JSON.parse(readFileSync(url, 'utf8'))
-const source = (path) => import(new URL(`server/src/${path}`, ROOT).href)
 const METRES = 111_320
-
-/** From the file kept, else fetched once; empty: there is no such tile. */
-async function tile(path) {
-  const file = new URL(path.replaceAll('/', '-'), CACHE)
-  let data
-  try {
-    data = readFileSync(file)
-  } catch {
-    const res = await fetch(`${TILES}/${path}`, { signal: AbortSignal.timeout(20_000) })
-    if (!res.ok && res.status !== 404 && res.status !== 204) throw new Error(`${path}: HTTP ${res.status}`)
-    data = res.status === 200 ? Buffer.from(await res.arrayBuffer()) : Buffer.alloc(0)
-    writeFileSync(file, data)
-  }
-  return data.length ? new Uint8Array(data) : null
-}
-async function all(ids, path) {
-  const out = []
-  for (let i = 0; i < ids.length; i += 8) out.push(...(await Promise.all(ids.slice(i, i + 8).map(async (t) => ({ ...t, data: await tile(path(t)) })))))
-  return out
-}
-
-/** Official soundings (server/src/soundings/), kept the same way. */
-let official
-async function soundings(ids) {
-  official ??= (await source('soundings/netherlands.ts')).netherlandsSoundings()
-  const { shallowest } = await source('soundings/soundings.ts')
-  const unpack = (data) => new Int16Array(new Uint8Array(inflateSync(data)).buffer)
-  const found = new Map()
-  const files = new Map()
-  for (const { x, y } of ids) {
-    if (!official.covers(11, x, y)) continue
-    const file = new URL(`soundings-looks-11-${x}-${y}.bin`, CACHE)
-    let data
-    try {
-      data = readFileSync(file)
-    } catch {
-      const pixels = await official.tile(11, x, y)
-      data = pixels ? deflateSync(Buffer.from(pixels.buffer), { level: 1 }) : Buffer.alloc(0)
-      writeFileSync(file, data)
-    }
-    if (!data.length) continue
-    found.set(`${x}/${y}`, shallowest(unpack(data)))
-    files.set(`${x}/${y}`, file)
-  }
-  const looks = async (key) => (files.has(key) ? unpack(readFileSync(files.get(key))) : null)
-  return { tiles: found, looks, complete: true }
-}
 
 async function suggest(name) {
   const { suggestRoutes } = await source('routing/suggest.ts')

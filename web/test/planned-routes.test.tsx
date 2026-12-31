@@ -552,7 +552,7 @@ describe('suggested routes (0.33)', () => {
   const depths = (tooShallow: number) => ({ status: 'ready', stretches: [], noDepth: 0, tooShallow })
   const recommended = { kind: 'recommended', coordinates: [[10.2, 54.35], [10.4, 54.5], [10.2, 54.85]], distance: 85_192, seconds: 34_000, closures: [], clearOfRocks: 100, prohibited: false, passes: { canals: 0, locks: [], bridges: [] }, depths: depths(0) }
   const shortest = { kind: 'shortest', coordinates: [[10.2, 54.35], [10.1, 54.6], [10.2, 54.85]], distance: 53_152, seconds: 21_000, closures: [], clearOfRocks: 100, prohibited: false, passes: { canals: 0, locks: [], bridges: [] }, depths: depths(5371) }
-  const answer = (over: object = {}) => ({ status: 200, body: { status: 'ok', draft: 1.9, airHeight: 17, blockers: [], detour: null, routes: [recommended], moved: { start: 0, end: 0 }, ...over } })
+  const answer = (over: object = {}) => ({ status: 200, body: { status: 'ok', draft: 1.9, airHeight: 17, progress: null, blockers: [], detour: null, routes: [recommended], moved: { start: 0, end: 0 }, ...over } })
   const draw = async (answers: typeof suggestions, on = true) => {
     suggestRoutes = on
     suggestions = answers
@@ -575,7 +575,7 @@ describe('suggested routes (0.33)', () => {
     const calls = await draw([answer({ status: 'pending', routes: [] }), answer()])
     expect(map.props!.edit!.suggested).toBe(0)
     expect(await screen.findByText(/Looking for a way/, { selector: '.editor-working' })).toBeInTheDocument()
-    expect(screen.getByText(/Looking for a way/, { selector: '.map-working' })).toBeInTheDocument()
+    expect(screen.getByText(/Looking for a way/, { selector: '.map-working-words span' })).toBeInTheDocument()
     await waitFor(() => expect(points()).toEqual(recommended.coordinates), { timeout: 3000 })
     expect(calls.filter((c) => c.path.endsWith('/suggest')).map((c) => c.body)).toEqual(Array(2).fill({ from: { longitude: 10.2, latitude: 54.35 }, to: { longitude: 10.2, latitude: 54.85 } }))
     expect(map.props!.edit!.suggested).toBe(1)
@@ -590,6 +590,24 @@ describe('suggested routes (0.33)', () => {
     // taken back: not asked again by itself
     await new Promise((resolve) => setTimeout(resolve, 600))
     expect(points()).toHaveLength(2)
+  })
+
+  it('a long passage: the step in words, the seconds, and the boat as far as parts are done (owner, 2026-12-31)', async () => {
+    draft = 1.9
+    const at = (step: string, done: number, of: number, place: string | null = null) => answer({ status: 'pending', routes: [], progress: { step, done, of, place } })
+    await draw([at('plan', 0, 1), at('parts', 2, 4, 'Baltic Sea'), at('smoothing', 0, 3), answer()])
+    const says = (words: string) => screen.findByText(words, { selector: '.editor-working[role=status]' }, { timeout: 3000 })
+    await says('Finding the rough way…')
+    await says('Crossing the Baltic Sea…')
+    expect(screen.getByText('Crossing the Baltic Sea…', { selector: '.map-working-words span' })).toBeInTheDocument()
+    expect(document.querySelectorAll('.passage-mark')).toHaveLength(3)
+    expect(document.querySelectorAll('.passage-mark[data-done]')).toHaveLength(2)
+    // the time so far goes on over the steps, and is not read aloud
+    await waitFor(() => expect(document.querySelector('.map-working .working-time')).toHaveTextContent(/^0:0[1-3]$/), { timeout: 2000 })
+    expect(document.querySelector('.editor-suggesting .working-time')).toHaveAttribute('aria-hidden', 'true')
+    await says('Smoothing the line…')
+    await waitFor(() => expect(points()).toEqual(recommended.coordinates), { timeout: 3000 })
+    expect(document.querySelector('.map-working')).toBeNull()
   })
 
   const broken = { kind: 'bridge', name: 'Dorpsbrug', clearance: 1.2, closure: { effect: 'noService', from: '2026-02-05T08:00:00Z', until: null } }
@@ -647,7 +665,7 @@ describe('suggested routes (0.33)', () => {
       act(() => map.props!.edit!.onMove(1, [10.3, 54.8]))
       await screen.findByText(/Looking for a way/, { selector: '.editor-working' })
       await waitFor(() => expect(screen.queryByRole('region', { name: 'On the way' })).toBeNull())
-      fireEvent.click(within(screen.getByText(/Looking for a way/, { selector: '.editor-working' }).parentElement!).getByRole('button', { name: 'Cancel' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
       expect(await screen.findByRole('region', { name: 'On the way' }, { timeout: 4000 })).toBeInTheDocument()
     } finally {
       checkAnswer = { status: 200, body: null }
@@ -945,7 +963,8 @@ describe('suggested routes (0.33)', () => {
   it('can be stopped; the answer of a search for other points is dropped', async () => {
     draft = 1.9
     await draw([answer({ status: 'pending', routes: [] })])
-    fireEvent.click(within((await screen.findByText(/Looking for a way/, { selector: '.editor-working' })).parentElement!).getByRole('button', { name: 'Cancel' }))
+    await screen.findByText(/Looking for a way/, { selector: '.editor-working' })
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
     expect(await screen.findByRole('button', { name: 'Suggest a route' })).toBeEnabled()
     await suggest()
     suggestions = [answer()]

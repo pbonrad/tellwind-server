@@ -79,6 +79,8 @@ export interface Config {
    * depth tiles of the whole area between two places, so it needs `depthsEnabled`.
    */
   routingEnabled: boolean
+  /** `ROUTING_AT_ONCE`: so many searches at a time; null (or 0): as many as the machine has room for (`searchesAtOnce`). */
+  routingAtOnce: number | null
   /** The tide from Open Waters' tide gauges (0.36.0) instead of Open-Meteo's ocean model. On unless `TIDES_ENABLED=false`. */
   tidesEnabled: boolean
   tidesUrl: string
@@ -155,6 +157,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     depthsEnabled: bool(env.DEPTHS_ENABLED, true),
     seascapeTilesUrl: tilesUrl('SEASCAPE_TILES_URL', env.SEASCAPE_TILES_URL, DEFAULT_SEASCAPE_URL),
     routingEnabled: bool(env.ROUTING_ENABLED, false),
+    routingAtOnce: int('ROUTING_AT_ONCE', env.ROUTING_AT_ONCE, 0) || null,
     tidesEnabled: bool(env.TIDES_ENABLED, true),
     tidesUrl: tilesUrl('TIDES_URL', env.TIDES_URL, DEFAULT_TIDES_URL),
     currentsEnabled: bool(env.CURRENTS_ENABLED, true),

@@ -54,6 +54,7 @@ services:
       DEPTHS_ENABLED: ${DEPTHS_ENABLED:-true}
       SOUNDINGS_ENABLED: ${SOUNDINGS_ENABLED:-true}
       ROUTING_ENABLED: ${ROUTING_ENABLED:-false}
+      ROUTING_AT_ONCE: ${ROUTING_AT_ONCE:-}
     # Plain HTTP. Put an HTTPS reverse proxy in front (see docker-compose.traefik.yml / README).
     ports:
       - "${TELLWIND_BIND:-127.0.0.1}:${TELLWIND_PORT:-3000}:3000"

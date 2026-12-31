@@ -347,6 +347,34 @@ async function main() {
       await page.waitForTimeout(3500)
       await airHeight(null) // the other pictures are without
     })
+    // a long passage being worked out, for the website: the real display; how far it is, is made up, as its tiles are not among the test's
+    await shot('route-suggest-light', { ...near, viewport: { width: 1040, height: 760 }, deviceScaleFactor: 2 }, async (page) => {
+      const call = await ownerApi()
+      const { boats } = await call<{ boats: Array<{ id: string }> }>('GET', '/boats')
+      const routes = `/boats/${boats[0]!.id}/routes`
+      const { route } = await call<{ route: { id: string } }>('POST', `${routes}/drawn`, { coordinates: [[2.35, 51.07], [-1.62, 49.67]] })
+      await page.route('**/api/v1/session', async (r) => {
+        const res = await r.fetch()
+        await r.fulfill({ response: res, json: { ...(await res.json()), suggestRoutes: true } })
+      })
+      let asked = 0
+      await page.route('**/routes/suggest', async (r) => {
+        await sleep(400)
+        // the last one never comes: it stays as it is for the picture
+        if (asked >= 2) return
+        const progress = { step: 'parts', done: asked++ ? 2 : 0, of: 5, place: 'English Channel' }
+        await r.fulfill({ json: { status: 'pending', progress, draft: 1.5, airHeight: null, routes: [], blockers: [], detour: null, moved: { start: 0, end: 0 } } })
+      })
+      await page.goto(`${BASE}${routes}/${route.id}?edit=1`)
+      await page.waitForTimeout(3500)
+      await page.getByRole('button', { name: 'Calculate again' }).click()
+      await page.locator('.passage-mark[data-done]').first().waitFor()
+      await page.waitForTimeout(9000) // some seconds on the clock
+      await call('DELETE', `${routes}/${route.id}`)
+    }, false, false, async (page) => {
+      const map = (await page.locator('.maplibregl-canvas').first().boundingBox())!
+      return { x: map.x, y: map.y + map.height / 2 - 210, width: map.width, height: 420 }
+    })
     // enough water by departure and a tide gauge (0.36): the simulator's tide over the flats of the Wadden Sea off Harlingen
     const toKornwerderzand = async (page: Page) => {
       const call = await ownerApi()

@@ -524,7 +524,7 @@ Decided and built 2026-12-25.
 
 - A point on a suggested route that it has to pass: drag the line there, then tap the ring beside the point. Only the part beside it is worked out again.
 - These points are saved with the route, and *Calculate again* goes through them.
-- Places too far apart for one suggestion can be joined through a point between them.
+- Places too far apart for one suggestion can be joined through a point between them. Since 0.42.0 the server splits such passages by itself, up to about 400 nm.
 
 Next: the tide. Open: opening hours, a register for Germany, traffic separation schemes.
 
@@ -627,6 +627,17 @@ Decided and built 2026-12-30.
 Open: Holland's coast and the eastern Channel after 48 hours, the waters around Sylt.
 
 Later, if wanted: statistics per year, planned routes with their weather, a login with OAuth for assistants that don't take a key.
+
+## Long passages in one go - Release 0.42.0 (tellwind-server)
+
+Decided and built 2026-12-31.
+
+- Suggested routes up to about 400 nm: the server splits a long passage by itself and joins the parts.
+- While a route is worked out, a small boat shows how far it is, with the step in words, the time and *Stop*.
+- The departure box shows the hour under the mouse, and Open-Meteo's current counts there too.
+- A page left open over a server update loads the new version by itself.
+
+Open: a second way for long passages, locks and bridges in the rough search.
 
 ## Computed routes
 

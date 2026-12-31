@@ -2133,35 +2133,162 @@
 .editor-suggesting {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-height: 40px;
 }
-.editor-working {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.editor-suggesting .spinner {
+  flex: none;
+}
+.working-time {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .dash-map:has(> .map-working) {
   position: relative;
 }
+/* takes the taps itself: one beside "Stop" would move the route's end */
 .map-working {
   position: absolute;
   z-index: 5;
   top: 50%;
   left: 50%;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
+  width: min(330px, 100% - 2 * var(--space-3));
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
-  font-weight: 600;
-  white-space: nowrap;
   transform: translate(-50%, -50%);
-  pointer-events: none;
+}
+.map-working-words {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+/* one line, or the box jumps from step to step; all of it is in the panel */
+.map-working-words > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the passage being worked out (PassageProgress.tsx) */
+.passage-line {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.passage-ahead {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2.5;
+  stroke-dasharray: 5 6;
+  animation: passage-ahead 0.7s linear infinite;
+}
+.passage-sailed {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 4;
+  transition: stroke-dasharray 1.2s ease-in-out;
+}
+.passage-mark {
+  fill: var(--surface);
+  stroke: var(--primary);
+  stroke-width: 2.5;
+}
+.passage-mark[data-done] {
+  fill: var(--primary);
+}
+.passage-start {
+  fill: var(--pin-start);
+}
+.passage-end {
+  fill: var(--pin-end);
+}
+.passage-boat {
+  transition: transform 1.2s ease-in-out;
+}
+.passage-boat-across {
+  animation: passage-across 4s linear infinite;
+}
+.passage-boat-across .passage-wave {
+  animation: passage-wave 4s infinite;
+}
+.passage-bob {
+  animation: passage-bob 1.8s ease-in-out infinite;
+}
+.passage-sail {
+  fill: var(--primary);
+}
+.passage-jib {
+  opacity: 0.6;
+}
+.passage-hull {
+  fill: var(--text);
+  stroke: var(--surface);
+}
+@keyframes passage-ahead {
+  to {
+    stroke-dashoffset: -11;
+  }
+}
+/* the numbers of the line in PassageProgress.tsx */
+@keyframes passage-across {
+  from {
+    transform: translate(10px, 32px);
+  }
+  to {
+    transform: translate(210px, 32px);
+  }
+}
+@keyframes passage-wave {
+  0%,
+  50%,
+  100% {
+    transform: translateY(0);
+    animation-timing-function: ease-out;
+  }
+  25% {
+    transform: translateY(-6px);
+    animation-timing-function: ease-in;
+  }
+  75% {
+    transform: translateY(6px);
+    animation-timing-function: ease-in;
+  }
+}
+@keyframes passage-bob {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(5deg);
+  }
+}
+/* the seconds still count */
+@media (prefers-reduced-motion: reduce) {
+  .passage-ahead,
+  .passage-boat-across,
+  .passage-boat-across .passage-wave,
+  .passage-bob {
+    animation: none;
+  }
+  .passage-boat-across {
+    transform: translate(10px, 32px);
+  }
+  .passage-boat,
+  .passage-sailed {
+    transition: none;
+  }
 }
 /* the map lies between the bars */
 .map-working-full {

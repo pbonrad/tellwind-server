@@ -7,36 +7,40 @@ import { Depths, type GetSeamap } from '../seascape/along.ts'
 import { SeascapeTiles } from '../seascape/tiles.ts'
 import { netherlandsSoundings } from '../soundings/netherlands.ts'
 import { Soundings } from '../soundings/soundings.ts'
+import { planLong } from './rough.ts'
 import { suggestRoutes } from './suggest.ts'
-import type { SuggestedRoutes, ThreadData } from './suggester.ts'
+import type { Task, TaskResults, ThreadData } from './suggester.ts'
 
 /**
- * One suggestion in a thread of its own (suggester.ts): the search takes a second or more and up to 350 MB, which are free
+ * One task in a thread of its own (suggester.ts): a search takes seconds and up to 350 MB, which are free
  * again once the thread has ended. With its own database connections: the tiles stay in the shared tables.
  */
-const { job, databaseUrl, seascapeUrl, soundings, seamapUrl } = workerData as ThreadData
+const { task, job, databaseUrl, seascapeUrl, soundings, seamapUrl } = workerData as ThreadData
 const pool = createPool(databaseUrl)
-try {
+
+async function run(): Promise<TaskResults[Task['kind']]> {
   const tiles = SeascapeTiles.from(pool, seascapeUrl, soundings ? new Soundings(pool, [netherlandsSoundings()]) : undefined)
   const marks = seamapUrl ? new SeamapTiles({ pool, source: tileSource(seamapUrl) }) : null
   const seamap: GetSeamap | undefined = marks ? (wanted, signal) => marks.get(wanted, new Date(), signal) : undefined
-  const found = await suggestRoutes(job.from, job.to, {
+  if (task.kind === 'plan') return planLong(job.from, job.to, { tiles, draft: job.draft, seamap: marks ? (wanted, zoom) => marks.get(wanted, new Date(), undefined, zoom) : undefined })
+  if (task.kind === 'depths') return new Depths(tiles, seamap).along(task.line)
+  const found = await suggestRoutes(task.from, task.to, {
     tiles,
     draft: job.draft,
     airHeight: job.airHeight,
     beam: job.beam,
     seamap,
     waterways: marks ? (wanted, signal) => marks.get(wanted, new Date(), signal, WATERWAYS_ZOOM) : undefined,
+    // out of service until then: by the time a boat setting out from the passage's own start can be there
     register: marks ? (box) => listingsIn(pool, box, job.from, job.speed) : undefined,
   })
-  let answer: SuggestedRoutes = { status: found.status, routes: [], moved: [0, 0], detour: null, blockers: ('blockers' in found && found.blockers) || [] }
-  if ('routes' in found) {
-    const depths = new Depths(tiles, seamap)
-    const routes = []
-    for (const r of found.routes) routes.push({ ...r, samples: await depths.along(r.line) })
-    answer = { ...answer, routes, moved: found.moved, detour: found.detour ?? null }
-  }
-  parentPort!.postMessage({ found: answer })
+  const samples = []
+  if (task.depths && 'routes' in found) for (const r of found.routes) samples.push(await new Depths(tiles, seamap).along(r.line))
+  return { found, samples }
+}
+
+try {
+  parentPort!.postMessage({ found: await run() })
 } finally {
   await pool.end()
 }
