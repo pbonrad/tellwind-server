@@ -16,6 +16,9 @@ const MODERN = '2026-07-28'
 const DAY = 24 * 3600_000
 const daysAgo = (d: number) => new Date(Date.now() - d * DAY)
 
+/** The 54th second of a minute is no latitude. */
+const withoutTimes = (text: string) => text.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '')
+
 describe('MCP: an AI assistant asks about the boat', () => {
   let pool: Pool
   let app: FastifyInstance
@@ -118,7 +121,7 @@ describe('MCP: an AI assistant asks about the boat', () => {
     expect(error).toBe(false)
     expect(texts[0]).toMatch(/^Blue Haven: moored in Kiel\. Wind /)
     expect(JSON.parse(texts[1]!)).toMatchObject({ boat: 'Blue Haven', state: 'moored', title: 'Moored in Kiel', asOf: ts.toISOString() })
-    expect(texts.join()).not.toMatch(/latitude|longitude|54\.4|10\.1234/)
+    expect(withoutTimes(texts.join())).not.toMatch(/latitude|longitude|54\.4|10\.1234/)
   })
 
   it('tracks: the last 30 days, places and numbers, never a position', async () => {
@@ -142,7 +145,7 @@ describe('MCP: an AI assistant asks about the boat', () => {
         description: 'With Anna',
       },
     ])
-    expect(JSON.stringify(answer)).not.toMatch(/latitude|coordinates|geometry|position|54\.|10\.12/)
+    expect(withoutTimes(JSON.stringify(answer))).not.toMatch(/latitude|coordinates|geometry|position|54\.|10\.12/)
   })
 
   it('under way there is no end yet', async () => {
