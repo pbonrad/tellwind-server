@@ -185,7 +185,7 @@ export class Suggester {
       progress: (now) => (entry.progress = now),
     })
     if (!('routes' in found)) return { found, samples: [] }
-    entry.progress = { step: 'depths', done: 0, of: 1, place: null }
+    entry.progress = { step: 'depths', done: 0, of: 1, place: null, line: found.routes[0]!.line }
     return { found, samples: await Promise.all(found.routes.map((r) => this.#thread(entry, { kind: 'depths', line: r.line }, true))) }
   }
 

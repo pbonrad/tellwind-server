@@ -114,20 +114,25 @@ describe('suggested routes: API and thread (0.33)', () => {
   it('a passage too long for one search is worked out in parts and says how far it is', async () => {
     // the same two places, the limit made too small for them
     const { ask, suggester } = await start({ mostCells: 1000, atOnce: 2 }, 1)
-    expect((await ask()).body).toMatchObject({ status: 'pending', progress: { step: 'plan', done: 0, of: 1 }, routes: [] })
+    expect((await ask()).body).toMatchObject({ status: 'pending', progress: { step: 'plan', done: 0, of: 1, line: null }, routes: [] })
     const job = { from: KORNWERDERZAND, to: SOUTH, draft: 1.9, airHeight: null, beam: null, speed: 2.5 }
     // another search goes before parts still waiting
     const other = await suggester.ask({ ...job, to: [5.3, 52.985] }, 30_000)
     expect(other).not.toBe('busy')
     const again = await start({ mostCells: 1000 })
     const steps: string[] = []
-    let found: Answer & { progress: { step: string } | null }
+    const lines: number[][][] = []
+    let found: Answer & { progress: { step: string; line: number[][] | null } | null }
     // it answers as soon as there is something new to say
     do {
       found = (await again.ask()).body as typeof found
       if (found.progress) steps.push(found.progress.step)
+      if (found.progress?.line) lines.push(found.progress.line)
     } while (found.status === 'pending')
     expect(steps.length).toBeGreaterThan(0)
+    // the way so far comes with it (owner, 2026-12-31)
+    expect(lines.length).toBeGreaterThan(0)
+    expect(lines.at(-1)!.length).toBeGreaterThan(1)
     expect(found).toMatchObject({ status: 'ok', progress: null, moved: { start: 0, end: 0 }, routes: [{ kind: 'recommended', depths: { status: 'ready', tooShallow: 0 } }] })
     expect(found.routes[0]!.coordinates[0]).toEqual(KORNWERDERZAND)
     expect(found.routes[0]!.coordinates.at(-1)).toEqual(SOUTH)

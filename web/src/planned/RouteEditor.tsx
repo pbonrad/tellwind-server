@@ -175,6 +175,8 @@ const START = 'new'
 type Stretched = Partial<Record<End, Point>>
 const NONE: Stretched = {}
 
+const NO_LINES: Point[][] = []
+
 /** A new route set point by point, or suggested between two (owner's wish 2026-12-24: chosen before the first point); remembered in this browser. */
 type How = 'manual' | 'automatic'
 const HOW_KEY = 'tellwind.newRoute'
@@ -230,7 +232,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const canSuggest = useSession().data?.suggestRoutes ?? false
   const suggestRoute = useSuggestRoute(boat.id)
   const search = useRef<AbortController | null>(null)
-  const [searched, setSearched] = useState<{ progress: SearchProgress; since: number }>({ progress: { leg: 0, legs: 1, now: null }, since: 0 })
+  const [searched, setSearched] = useState<{ progress: SearchProgress; since: number; part: boolean }>({ progress: { leg: 0, legs: 1, now: null, lines: [] }, since: 0, part: false })
   const [how, setHow] = useState(storedHow)
   /** The two points last asked about without a press: back at them (Undo, Cancel) nothing is asked again. */
   const tried = useRef('')
@@ -263,6 +265,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const selected = drawing?.selected ?? null
   const canPass = canWork && !working && (through.length < MOST_THROUGH || (selected !== null && through.includes(selected)))
   const twoOnly = automatic && boat.details.draft !== null
+  const draft = working ? searched.progress.lines : NO_LINES
   const askNow = useRef<(index?: number, end?: End) => void>(() => {})
   const map = useMemo(
     () => ({
@@ -283,8 +286,11 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       through,
       moved,
       onThrough: canPass ? (i: number) => askNow.current(i) : undefined,
+      draft,
+      // beside one point the map stays where the user has it
+      fitDraft: !searched.part,
     }),
-    [drawing, snapTo, full, change, move, others, otherLines, suggested, choose, twoOnly, through, moved, canPass],
+    [drawing, snapTo, full, change, move, others, otherLines, suggested, choose, twoOnly, through, moved, canPass, draft, searched.part],
   )
   useEffect(() => {
     left.current = false
@@ -322,9 +328,9 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     const stop = new AbortController()
     search.current = stop
     const since = Date.now()
-    setSearched({ progress: { leg: 0, legs: at.length - 1, now: null }, since })
+    setSearched({ progress: { leg: 0, legs: at.length - 1, now: null, lines: [] }, since, part })
     suggestRoute.mutate(
-      { places: at.map((i) => drawing.points[i]!), signal: stop.signal, onProgress: (progress) => !stop.signal.aborted && setSearched({ progress, since }) },
+      { places: at.map((i) => drawing.points[i]!), signal: stop.signal, onProgress: (progress) => !stop.signal.aborted && setSearched({ progress, since, part }) },
       {
         onSuccess: (answers) => {
           if (stop.signal.aborted) return
@@ -448,7 +454,8 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       chosen,
       owner: boat.role === 'owner',
       ask: () => ask(),
-      ...searched,
+      progress: searched.progress,
+      since: searched.since,
       stop: () => {
         search.current?.abort()
         suggestRoute.reset()
@@ -963,12 +970,15 @@ function PointList({ editor }: { editor: RouteEditor }) {
 export function MapWorking({ editor }: { editor: RouteEditor | null }) {
   if (editor?.suggest?.state !== 'working') return null
   const { progress, since, stop } = editor.suggest
+  // below the way so far, not on it
+  const draft = progress.lines.length > 0
   return (
-    <div className={`map-working${editor.map.full ? ' map-working-full' : ''}`}>
+    <div className={`map-working${editor.map.full ? ' map-working-full' : ''}`} data-draft={draft || undefined}>
       <p className="map-working-words" aria-hidden="true">
         <span>{progressText(progress)}</span>
         <Elapsed since={since} />
       </p>
+      {draft ? <p className="map-working-draft">{t('suggest.draft')}</p> : null}
       <PassageLine progress={progress} />
       <button type="button" className="button-secondary" onClick={stop}>
         {t('suggest.stop')}

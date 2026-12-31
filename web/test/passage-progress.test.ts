@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { progressText, sailedOf } from '../src/planned/PassageProgress.tsx'
 import type { SearchProgress } from '../src/planned/queries.ts'
 
-const at = (now: SearchProgress['now'], leg = 0, legs = 1): SearchProgress => ({ leg, legs, now })
+const at = (now: Omit<NonNullable<SearchProgress['now']>, 'line'> | null, leg = 0, legs = 1): SearchProgress => ({ leg, legs, now: now && { ...now, line: null }, lines: [] })
 
 describe('how far a suggestion is', () => {
   it('one search has nothing to count', () => {

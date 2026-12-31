@@ -1523,6 +1523,7 @@ export const en = {
   'suggest.progress.place': 'Crossing {place}…',
   'suggest.progress.smoothing': 'Smoothing the line…',
   'suggest.progress.depths': 'Checking the depths…',
+  'suggest.draft': 'Rough way, still being worked out',
   'suggest.stop': 'Stop',
   'suggest.title': 'Suggested routes',
   'suggest.recommended': 'Recommended',

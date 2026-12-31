@@ -634,6 +634,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Looking for what is on the way is seen (owner, 2026-12-31): a box with a turning ring (`Working`) instead of a grey line, 0.3 s after the check starts instead of 1.5 s.
 - Suggested routes up to about 400 nm (owner, 2026-12-31: "can we somehow find a spot automatically?"): split at spots in open water found by a rough search, the parts worked out several at a time, joined and smoothed. One route only, no
   second way; 60 s for each part, no limit for the whole; no partial line on the map, as the smoothing still moves it. Tried on 18 public passages from Norway to Greece (`scripts/routes/long.json`).
+- The way so far on the map while a long passage is worked out (owner, 2026-12-31; replaces "no partial line on the map"): the rough way after a few seconds, exact piece by piece as parts are done, pale and dashed,
+  to look at only. The box with the boat moves below it. Short passages are one search without a rough way: nothing to show.
 - A route being worked out is very visible (owner, 2026-12-31): a small sailing boat, chosen of three drawings, with the step in words and the seconds. Names of seas, "does not need to be fully correct, just nice to read"; no "part 3 of 4", the boat shows it.
 - The general protection areas of the German Wadden Sea ("Allgemeines Schutzgebiet") are no longer "Restricted entry" (owner, 2026-12-31, Vlieland to Helgoland: "is this really no entry?"): the regulation (NordSBefV §§ 6, 7)
   forbids drying out and limits the speed, no more. By this legal term only: of 105 reserves in Europe mapped `restricted_entry` 72 are these, and many of the others do limit entry (Hiddensee, Bollen van het Nieuwe Zand, Nørskov Vig, Holnis).

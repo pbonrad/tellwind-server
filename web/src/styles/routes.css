@@ -2180,6 +2180,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.map-working-draft {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
 /* the passage being worked out (PassageProgress.tsx) */
 .passage-line {
   display: block;
@@ -2295,6 +2301,12 @@
   position: fixed;
   z-index: 201;
   top: calc((100% + var(--editor-top, 0px) - var(--editor-bottom, 0px)) / 2);
+}
+/* the way so far is in the middle of the map; above the button for the map's style */
+.map-working[data-draft] {
+  top: auto;
+  bottom: calc(var(--editor-bottom, 0px) + 76px);
+  transform: translateX(-50%);
 }
 .editor-suggested {
   display: grid;

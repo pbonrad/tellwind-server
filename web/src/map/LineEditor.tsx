@@ -30,6 +30,10 @@ export interface LineEditorOptions {
   /** Counts the suggestions: with each the map shows all of the lines. */
   suggested?: number
   onOther?: (index: number) => void
+  /** The way being worked out (owner, 2026-12-31): pale and dashed, to look at only; the line itself is faint meanwhile. */
+  draft?: Point[][]
+  /** The map shows all of the draft once there is one. */
+  fitDraft?: boolean
 }
 
 /** How near (px) a press must be to a point or an in-between dot; a finger covers more. */
@@ -56,8 +60,8 @@ const ARROWS: Record<string, [x: number, y: number]> = { ArrowLeft: [-1, 0], Arr
 type Hit = { kind: 'point' | 'between'; index: number }
 type By = 'mouse' | 'touch'
 
-const SOURCES = ['edit-others', 'edit-snaps', 'edit-line', 'edit-points'] as const
-const LAYERS = ['edit-others-casing', 'edit-others', 'edit-snaps', 'edit-casing', 'edit-line', 'edit-between', 'edit-point'] as const
+const SOURCES = ['edit-draft', 'edit-others', 'edit-snaps', 'edit-line', 'edit-points'] as const
+const LAYERS = ['edit-draft-casing', 'edit-draft', 'edit-others-casing', 'edit-others', 'edit-snaps', 'edit-casing', 'edit-line', 'edit-between', 'edit-point'] as const
 
 type Feature = { type: 'Feature'; properties: Record<string, unknown>; geometry: { type: 'Point'; coordinates: Point } | { type: 'LineString'; coordinates: Point[] } }
 const collection = (features: Feature[]) => ({ type: 'FeatureCollection' as const, features })
@@ -68,6 +72,10 @@ const PALE = '#8db3da'
 
 /** A route not chosen: grey on every map style. */
 const OTHER = '#6b7780'
+
+/** The line drawn while its new way is worked out. */
+const FAINT = 0.12
+const CASING = 0.85
 
 /** From a place on the screen to a line (px). */
 function pixelsTo(map: MapLibreMap, points: Point[], x: number, y: number): number {
@@ -92,8 +100,10 @@ function addLayers(map: MapLibreMap): void {
   const round = { 'line-cap': 'round', 'line-join': 'round' } as const
   map.addLayer({ id: 'edit-others-casing', type: 'line', source: 'edit-others', layout: round, paint: { 'line-color': casing, 'line-width': 7, 'line-opacity': 0.85 } })
   map.addLayer({ id: 'edit-others', type: 'line', source: 'edit-others', layout: round, paint: { 'line-color': OTHER, 'line-width': 4 } })
+  map.addLayer({ id: 'edit-draft-casing', type: 'line', source: 'edit-draft', layout: round, paint: { 'line-color': casing, 'line-width': 5, 'line-opacity': 0.7 } })
+  map.addLayer({ id: 'edit-draft', type: 'line', source: 'edit-draft', layout: { 'line-join': 'round' }, paint: { 'line-color': track, 'line-width': 2.5, 'line-opacity': 0.75, 'line-dasharray': [2.5, 2] } })
   map.addLayer({ id: 'edit-snaps', type: 'circle', source: 'edit-snaps', paint: { 'circle-radius': 9, 'circle-opacity': 0, 'circle-stroke-width': 2, 'circle-stroke-color': track, 'circle-stroke-opacity': 0.7 } })
-  map.addLayer({ id: 'edit-casing', type: 'line', source: 'edit-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': casing, 'line-width': 7, 'line-opacity': 0.85 } })
+  map.addLayer({ id: 'edit-casing', type: 'line', source: 'edit-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': casing, 'line-width': 7, 'line-opacity': CASING } })
   map.addLayer({ id: 'edit-line', type: 'line', source: 'edit-line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': track, 'line-width': 3.5 } })
   map.addLayer({
     id: 'edit-between',
@@ -231,6 +241,10 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
         ]),
       )
       ;(map.getSource('edit-others') as GeoJSONSource).setData(collection((latest.current.others ?? []).map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }))))
+      const draft = latest.current.draft ?? []
+      ;(map.getSource('edit-draft') as GeoJSONSource).setData(collection(draft.map((coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } }))))
+      map.setPaintProperty('edit-line', 'line-opacity', draft.length ? FAINT : 1)
+      map.setPaintProperty('edit-casing', 'line-opacity', draft.length ? FAINT : CASING)
       ;(map.getSource('edit-snaps') as GeoJSONSource).setData(collection(latest.current.snapTo.map((p) => dot(p))))
     }
 
@@ -403,9 +417,9 @@ export function LineEditor({ map, ...options }: LineEditorOptions & { map: MapLi
     }
   }, [map])
 
-  const { points, selected, snapTo, others, through, moved } = options
+  const { points, selected, snapTo, others, through, moved, draft } = options
   const asks = !!options.onThrough
-  useEffect(() => draw.current(), [points, selected, snapTo, others, through, moved, asks])
+  useEffect(() => draw.current(), [points, selected, snapTo, others, through, moved, asks, draft])
   // one selected in the list may lie outside the map
   useEffect(() => {
     const p = selected === null ? undefined : latest.current.points[selected]

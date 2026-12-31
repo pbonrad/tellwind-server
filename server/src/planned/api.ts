@@ -525,8 +525,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
         return 'busy' as const
       })
     if (found === 'busy') throw new HttpError(503, 'unavailable', 'No route could be worked out now', { 'Retry-After': '30' })
-    if ('pending' in found) return { status: 'pending', progress: found.pending, draft, airHeight, routes: [], blockers: [], detour: null, moved: { start: 0, end: 0 } }
     const places = (line: [number, number][]) => line.map((p) => p.map((v) => Number(v.toFixed(6))))
+    if ('pending' in found) return { status: 'pending', progress: found.pending && { ...found.pending, line: found.pending.line && places(found.pending.line) }, draft, airHeight, routes: [], blockers: [], detour: null, moved: { start: 0, end: 0 } }
     /** Its bridges and locks as "On the way" counts them (with the boat's corrections), so that both say the same; the search's own when that takes too long. */
     const said = ({ kind, name, clearance, closure }: Blocker) => ({ kind, name, clearance, closure })
     const passes = async (route: (typeof found.routes)[number]) => {

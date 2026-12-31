@@ -415,6 +415,8 @@ export interface SearchProgress {
   leg: number
   legs: number
   now: RouteSuggestion['progress']
+  /** The way so far, to look at only (owner, 2026-12-31): of the legs done and the one under way; none while no long passage is among them. */
+  lines: [number, number][][]
 }
 
 export function useSuggestRoute(boatId: string) {
@@ -426,16 +428,21 @@ export function useSuggestRoute(boatId: string) {
           // the server answers "pending" after 10 s, or as soon as a long passage gets further, by itself: hardly a pause needed
           const found = await api('suggestRoute', { params: { boatId }, body: { from: place(from), to: place(to) }, signal })
           if (found.status !== 'pending') return found
-          if (found.progress && !signal.aborted) onProgress?.({ leg, legs, now: found.progress })
+          if (found.progress && !signal.aborted) {
+            long ||= !!found.progress.line
+            onProgress?.({ leg, legs, now: found.progress, lines: soFar(found.progress.line) })
+          }
           await new Promise((resolve) => setTimeout(resolve, 500))
           signal.throwIfAborted()
         }
       }
       const legs = places.length - 1
+      let long = false
+      const soFar = (line?: number[][] | null) => (long ? [...answers.flatMap((a) => a.routes.slice(0, 1).map((r) => r.coordinates)), ...(line ? [line] : [])] : []) as [number, number][][]
       const answers: RouteSuggestion[] = []
       let from = places[0]!
       for (const [leg, to] of places.slice(1).entries()) {
-        onProgress?.({ leg, legs, now: null })
+        onProgress?.({ leg, legs, now: null, lines: soFar() })
         const found = await between(from, to, leg)
         answers.push(found)
         const end = found.routes[0]?.coordinates.at(-1)

@@ -1076,7 +1076,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const map = mapRef.current
     if (!map) return
     // a line being drawn: that alone, once there is one
-    const drawn: number[][] = [...(edit?.points ?? []), ...(edit?.others ?? []).flat()]
+    const drawn: number[][] = [...(edit?.points ?? []), ...(edit?.others ?? []).flat(), ...(edit?.fitDraft ? (edit.draft ?? []).flat() : [])]
     const points = drawn.length > 1 ? [...drawn] : [...pointsOf(track), ...pointsOf(ghost), ...pointsOf(view)]
     if (boat && drawn.length < 2) points.push([boat.position.longitude, boat.position.latitude])
     if (home && drawn.length < 2) points.push([home.longitude, home.latitude])
@@ -1093,12 +1093,15 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     // the wind overlay's panel at the bottom left (0.21): the line's end shouldn't lie under it
     const panel = el.parentElement?.querySelector<HTMLElement>('.wind-panel')
     const bottom = panel ? Math.min(Math.round(el.clientHeight / 3), Math.max(padding, Math.round(el.getBoundingClientRect().bottom - panel.getBoundingClientRect().top) + 8)) : padding
+    // the box of a way being worked out, at the bottom while its draft is shown (2026-12-31)
+    const box = el.closest('.dash-map')?.querySelector<HTMLElement>('.map-working[data-draft]')
+    const below = box ? Math.min(Math.round(el.clientHeight / 2), Math.max(bottom, Math.round(el.getBoundingClientRect().bottom - box.getBoundingClientRect().top) + 16)) : bottom
     // room for the buttons at the top left and a pin's height under them: on a low map "Show all" hid the destination
     const buttons = el.parentElement?.querySelector<HTMLElement>('.map-buttons')
     const top = buttons?.offsetHeight
       ? Math.min(Math.round(el.clientHeight / 3), Math.max(padding, Math.round(buttons.getBoundingClientRect().bottom - el.getBoundingClientRect().top) + PIN_HEIGHT))
       : padding
-    map.fitBounds(bounds, { padding: { top, right: padding, left: padding, bottom }, maxZoom: closest, animate, duration: animate ? 600 : 0 })
+    map.fitBounds(bounds, { padding: { top, right: padding, left: padding, bottom: below }, maxZoom: closest, animate, duration: animate ? 600 : 0 })
   }
   // the wind overlay on or off, its panel loaded: "Show all" again, with or without room for the panel
   const showsWind = !!wind && !edit && windOn
@@ -1145,6 +1148,12 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     if (ready && suggested) fit(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, suggested])
+  // so its draft, once: later ones are more exact, not elsewhere
+  const drafted = !!edit?.fitDraft && !!edit.draft?.length
+  useEffect(() => {
+    if (ready && drafted) fit(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, drafted])
   // the map got bigger or smaller (full screen): keep showing what the mode shows
   const resized = () => {
     mapRef.current?.resize()

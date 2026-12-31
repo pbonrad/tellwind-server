@@ -357,12 +357,14 @@ async function main() {
         const res = await r.fetch()
         await r.fulfill({ response: res, json: { ...(await res.json()), suggestRoutes: true } })
       })
+      // as the calculation has it once the first two parts are done
+      const line = [[2.337, 51.064], [2.304, 51.064], [2.299, 51.064], [2.293, 51.064], [2.206, 51.06], [2.195, 51.06], [2.189, 51.06], [2.008, 51.06], [1.991, 51.06], [1.695, 50.988], [1.623, 50.943], [1.579, 50.915], [1.568, 50.908], [1.552, 50.894], [1.53, 50.87], [1.524, 50.853], [1.519, 50.839], [1.495, 50.784], [1.495, 50.784], [1.474, 50.738], [1.407, 50.652], [1.331, 50.595], [1.021, 50.427], [0.86, 50.381], [0.017, 50.146], [0.017, 50.146], [-0.814, 49.915], [-1.53, 49.716], [-1.574, 49.687], [-1.585, 49.68], [-1.618, 49.659]]
       let asked = 0
       await page.route('**/routes/suggest', async (r) => {
         await sleep(400)
         // the last one never comes: it stays as it is for the picture
         if (asked >= 2) return
-        const progress = { step: 'parts', done: asked++ ? 2 : 0, of: 5, place: 'English Channel' }
+        const progress = { step: 'parts', done: asked++ ? 2 : 0, of: 5, place: 'English Channel', line }
         await r.fulfill({ json: { status: 'pending', progress, draft: 1.5, airHeight: null, routes: [], blockers: [], detour: null, moved: { start: 0, end: 0 } } })
       })
       await page.goto(`${BASE}${routes}/${route.id}?edit=1`)
@@ -373,7 +375,7 @@ async function main() {
       await call('DELETE', `${routes}/${route.id}`)
     }, false, false, async (page) => {
       const map = (await page.locator('.maplibregl-canvas').first().boundingBox())!
-      return { x: map.x, y: map.y + map.height / 2 - 210, width: map.width, height: 420 }
+      return { x: map.x, y: map.y, width: map.width, height: map.height }
     })
     // enough water by departure and a tide gauge (0.36): the simulator's tide over the flats of the Wadden Sea off Harlingen
     const toKornwerderzand = async (page: Page) => {

@@ -8,6 +8,7 @@ type Place = [number, number]
 const FROM: Place = [3, 54]
 const TO: Place = [6, 54]
 const SPOTS: Place[] = [[4, 54.05], [5, 54]]
+const ROUGH: Place[] = [[3.02, 54.01], [3.5, 54.1], SPOTS[0]!, [4.5, 53.9], SPOTS[1]!, [5.98, 54.01]]
 const none = { canals: 0, narrow: 0, locks: [], bridges: [], closedLocks: [] }
 
 const found = (line: Place[], more: Partial<SuggestedRoute> = {}, status: 'ok' | 'shallow' = 'ok', moved: [number, number] = [0, 0]): Suggestion => ({
@@ -22,7 +23,7 @@ async function run(answers: Record<string, (a: Place, b: Place) => Suggestion> =
   const asked: [Place, Place][] = []
   const told: Progress[] = []
   const result = await longRoute(FROM, TO, {
-    plan: async () => spots && { spots },
+    plan: async () => spots && { spots, line: ROUGH },
     search: async (a, b) => {
       asked.push([a, b])
       return (answers[key(a)] ?? ((p, q) => found([p, q])))(a, b)
@@ -43,10 +44,23 @@ describe('a long passage from its parts', () => {
     expect(route!.line.map(key)).not.toContain(key(SPOTS[0]!))
     expect(route!.length).toBeLessThan(distances([FROM, ...SPOTS, TO]).at(-1)!)
     expect(route!.length).toBeCloseTo(distances(route!.line).at(-1)!, 3)
-    expect(told[0]).toEqual({ step: 'plan', done: 0, of: 1, place: null })
+    expect(told[0]).toEqual({ step: 'plan', done: 0, of: 1, place: null, line: null })
     expect(told.filter((p) => p.step === 'parts').map((p) => p.done)).toEqual([0, 1, 2, 3])
     expect(told.filter((p) => p.step === 'parts').map((p) => p.place)).toEqual(['North Sea', 'North Sea', 'North Sea', null])
-    expect(told.at(-1)).toEqual({ step: 'smoothing', done: 2, of: 2, place: null })
+    expect(told.at(-1)).toMatchObject({ step: 'smoothing', done: 2, of: 2, place: null })
+  })
+
+  it('the way as far as it is known: rough at first, exact where a part is done, without a gap', async () => {
+    const { told } = await run()
+    const lines = told.filter((p) => p.step === 'parts').map((p) => p.line!.map(key))
+    expect(lines[0]).toEqual(ROUGH.map(key))
+    expect(lines[1]).toEqual([FROM, ...ROUGH.slice(2)].map(key))
+    expect(lines[2]).toEqual([FROM, SPOTS[0]!, ...ROUGH.slice(4)].map(key))
+    expect(lines[3]).toEqual([FROM, ...SPOTS, TO].map(key))
+    expect(told.at(-1)!.line!.map(key)).toEqual(lines[3])
+    // a part without a way leaves its rough piece
+    const failed = (await run({ [key(FROM)]: () => ({ status: 'no_way' }) })).told.filter((p) => p.step === 'parts')
+    expect(failed.at(-1)!.line!.map(key)).toEqual([...ROUGH.slice(0, 3), SPOTS[1]!, TO].map(key))
   })
 
   it('a way across a split that is longer, closer to rocks, too shallow or prohibited is not taken', async () => {

@@ -12,7 +12,7 @@ import type { TrackDetail } from '../src/api/schema.gen.ts'
 import { NO_DETAILS } from './boat.ts'
 
 // the map's last props: the route's bridges and locks as markers (0.22)
-const map = vi.hoisted(() => ({ props: null as null | { shoals?: Array<{ line: number[][] }> | null; way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null; look?: number; onOpen: (id: string | null) => void } | null; edit?: { suggested?: number; selected?: number | null; points: number[][]; others?: number[][][]; onRemove: (index: number) => void; onAppend: (at: [number, number]) => void; through?: number[]; onThrough?: (index: number) => void; onMove: (index: number, to: [number, number]) => void; onOther?: (index: number) => void } | null } }))
+const map = vi.hoisted(() => ({ props: null as null | { shoals?: Array<{ line: number[][] }> | null; way?: { items: Array<{ id: string; tone: string }>; quiet?: boolean; highlighted?: string | null; opened?: string | null; look?: number; onOpen: (id: string | null) => void } | null; edit?: { suggested?: number; selected?: number | null; points: number[][]; others?: number[][][]; draft?: number[][][]; fitDraft?: boolean; onRemove: (index: number) => void; onAppend: (at: [number, number]) => void; through?: number[]; onThrough?: (index: number) => void; onMove: (index: number, to: [number, number]) => void; onOther?: (index: number) => void } | null } }))
 vi.mock('../src/map/BoatMap.tsx', () => ({
   BoatMap: (props: typeof map.props) => {
     map.props = props
@@ -608,6 +608,32 @@ describe('suggested routes (0.33)', () => {
     await says('Smoothing the line…')
     await waitFor(() => expect(points()).toEqual(recommended.coordinates), { timeout: 3000 })
     expect(document.querySelector('.map-working')).toBeNull()
+  })
+
+  it('the way so far on the map while a long passage is worked out: a draft only, gone when stopped or done (owner, 2026-12-31)', async () => {
+    draft = 1.9
+    const at = (step: string, line: number[][] | null) => answer({ status: 'pending', routes: [], progress: { step, done: 0, of: 2, place: null, line } })
+    const rough = [[10.25, 54.36], [10.5, 54.6], [10.2, 54.8]]
+    const better = [[10.2, 54.35], [10.45, 54.6], [10.2, 54.8]]
+    const shown = () => map.props!.edit!.draft
+    await draw([at('plan', null), at('parts', rough), at('parts', better), answer()])
+    await screen.findByText('Finding the rough way…', { selector: '.editor-working' })
+    expect(shown()).toEqual([])
+    expect(screen.queryByText('Rough way, still being worked out')).toBeNull()
+    await waitFor(() => expect(shown()).toEqual([rough]), { timeout: 3000 })
+    expect(screen.getByText('Rough way, still being worked out')).toBeInTheDocument()
+    expect(map.props!.edit!.fitDraft).toBe(true)
+    // the drawing itself is as it was: nothing to save or undo
+    expect(points()).toHaveLength(2)
+    await waitFor(() => expect(shown()).toEqual([better]), { timeout: 3000 })
+    await waitFor(() => expect(points()).toEqual(recommended.coordinates), { timeout: 3000 })
+    expect(shown()).toEqual([])
+    cleanup()
+    await draw([at('parts', rough)])
+    await waitFor(() => expect(shown()).toEqual([rough]), { timeout: 3000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(shown()).toEqual([]))
+    expect(points()).toHaveLength(2)
   })
 
   const broken = { kind: 'bridge', name: 'Dorpsbrug', clearance: 1.2, closure: { effect: 'noService', from: '2026-02-05T08:00:00Z', until: null } }

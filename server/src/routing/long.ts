@@ -12,11 +12,13 @@ export interface Progress {
   of: number
   /** The sea the first part still under way crosses, to read (owner, 2026-12-31: need not be exact); null: not known. */
   place: string | null
+  /** The way as far as it is known, to look at meanwhile (owner, 2026-12-31): exact where a part is done, rough elsewhere; null: none yet. */
+  line: Place[] | null
 }
 
 export interface LongSteps {
-  /** The places to split at (rough.ts); null: none. */
-  plan(): Promise<{ spots: Place[] } | null>
+  /** The places to split at, and the rough way they lie on (rough.ts); null: none. */
+  plan(): Promise<{ spots: Place[]; line: Place[] } | null>
   /** The exact search; all parts are asked for at once, how many run at a time is not decided here. */
   search(from: Place, to: Place): Promise<Suggestion>
   progress(now: Progress): void
@@ -27,24 +29,43 @@ const seaOf = (a: Place, b: Place) => seaAt([(a[0] + b[0]) / 2, (a[1] + b[1]) / 
 
 const same = (a: Place, b: Place) => distances([a, b])[1]! < 1
 
+/** The rough way cut at its spots: one piece for each part. */
+function piecesOf(line: Place[], spots: Place[]): Place[][] {
+  const along = distances(line)
+  const cuts = spots.map((s) => {
+    let best = { off: Infinity, d: 0 }
+    for (let i = 1; i < line.length; i++) {
+      const { t, off } = nearestOn(line[i - 1]!, line[i]!, s)
+      if (off < best.off) best = { off, d: along[i - 1]! + t * (along[i]! - along[i - 1]!) }
+    }
+    return best.d
+  })
+  const ends = [0, ...cuts, along.at(-1)!]
+  return ends.slice(1).map((d, k) => part(line, along, ends[k]!, d))
+}
+
+/** Pieces one after the other, without the same place twice. */
+const inOne = (pieces: Place[][]) => pieces.flat().filter((p, i, all) => !i || p[0] !== all[i - 1]![0] || p[1] !== all[i - 1]![1])
+
 /**
  * A passage too long for one search, as one route (31 December 2026): split at spots in open water, its parts worked out by themselves, joined,
  * and the way across each split worked out once more, so that no bend stays there. One route only: a second one beside it would have to be the same all along.
  */
 export async function longRoute(from: Place, to: Place, steps: LongSteps): Promise<Suggestion> {
-  steps.progress({ step: 'plan', done: 0, of: 1, place: null })
+  steps.progress({ step: 'plan', done: 0, of: 1, place: null, line: null })
   const plan = await steps.plan()
   if (!plan) return { status: 'too_far' }
-  const counted = async (step: Progress['step'], pairs: [Place, Place][]) => {
+  const counted = async (step: Progress['step'], pairs: [Place, Place][], line: () => Place[], got?: (found: Suggestion, k: number) => void) => {
     const left = new Set(pairs.keys())
     const tell = () => {
       const [first] = left
-      steps.progress({ step, done: pairs.length - left.size, of: pairs.length, place: step === 'parts' && first !== undefined ? seaOf(...pairs[first]!) : null })
+      steps.progress({ step, done: pairs.length - left.size, of: pairs.length, place: step === 'parts' && first !== undefined ? seaOf(...pairs[first]!) : null, line: line() })
     }
     tell()
     return Promise.all(
       pairs.map(async ([a, b], k) => {
         const found = await steps.search(a, b)
+        got?.(found, k)
         left.delete(k)
         tell()
         return found
@@ -52,7 +73,13 @@ export async function longRoute(from: Place, to: Place, steps: LongSteps): Promi
     )
   }
   const places = [from, ...plan.spots, to]
-  const parts = await counted('parts', places.slice(1).map((p, k) => [places[k]!, p]))
+  const pieces = piecesOf(plan.line, plan.spots)
+  const parts = await counted(
+    'parts',
+    places.slice(1).map((p, k) => [places[k]!, p]),
+    () => inOne(pieces),
+    (found, k) => 'routes' in found && (pieces[k] = found.routes[0]!.line),
+  )
   // an end moved to better water at a spot: the next part goes on from there
   for (let k = 1; k < parts.length; k++) {
     const [before, after] = [parts[k - 1]!, parts[k]!]
@@ -73,7 +100,7 @@ export async function longRoute(from: Place, to: Place, steps: LongSteps): Promi
   }
   const joined = together(routes)
   const pairs = stretchesOf(routes, joined.line)
-  const smoothed = pairs.length ? await counted('smoothing', pairs.map(({ a, b }) => [a.place, b.place])) : []
+  const smoothed = pairs.length ? await counted('smoothing', pairs.map(({ a, b }) => [a.place, b.place]), () => joined.line) : []
   const line = smooth(joined.line, pairs, smoothed.map((s) => better(s, joined)))
   const known = parts as Extract<Suggestion, { routes: unknown }>[]
   return {

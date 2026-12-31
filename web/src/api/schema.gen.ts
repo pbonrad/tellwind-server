@@ -1238,6 +1238,8 @@ export type RouteSuggestion = {
     of: number
     /** With parts, the sea the first one still under way crosses, in English, to read only; null: not known. */
     place: string | null
+    /** The way as far as it is known ([longitude, latitude]), to show meanwhile and never to keep: exact where a part is done, elsewhere rough (cells of about 370 m, without locks, bridges and canals; it may cut a corner of land and ends in open water). null: with plan, none yet. */
+    line: number[][] | null
   } | null
   /** m, the boat's draft it was worked out for */
   draft: number
