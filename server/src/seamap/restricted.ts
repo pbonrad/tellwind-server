@@ -12,6 +12,7 @@ import { SEAMAP_ZOOM } from './tiles.ts'
  * - `closed`: entry prohibited (no_entry, entry_prohibited, no_boating …, access=no)
  * - `limited`: restricted_entry, only at certain times or with permission (firing ranges, seal sanctuaries). When is not mapped.
  *   Also swimming areas and marine farms (mussels, oysters, fish; 0.38) without an entry of their own: better gone round, though the map prohibits nothing.
+ * - neither: Germany's general protection areas in the Wadden Sea (`OPEN_ZONE`), whatever their tag says.
  * May be missing or out of date: not for navigation.
  */
 export type Entry = 'closed' | 'limited'
@@ -28,6 +29,13 @@ export interface RestrictedArea {
 const TYPES = ['restricted_area', 'military_area', 'marine_farm']
 const CLOSED = ['no_entry', 'entry_prohibited', 'prohibited_entry', 'no_boating', 'no_navigation', 'navigation_prohibited']
 const LIMITED = ['restricted_entry', 'entry_restricted']
+
+/**
+ * The "Allgemeines Schutzgebiet" of the German Wadden Sea parks (NordSBefV §§ 6, 7): no drying out and a speed limit, but open to boats.
+ * Mapped as restricted_entry all the same (72 areas, 2026-12-31). By this legal term only: other reserves mapped so do limit entry
+ * (Hiddensee: not under engine; Bollen van het Nieuwe Zand: closed in winter). The "Besonderes Schutzgebiet" is mapped no_entry and stays closed.
+ */
+const OPEN_ZONE = /^Allgemeines Schutzgebiet\b/
 
 const SAMPLE_M = 10
 /** Less is the edge of an area cut by a hand's breadth on the map. */
@@ -46,6 +54,7 @@ export function restrictionOf(p: Record<string, unknown>): Omit<RestrictedArea, 
   const entry = says.some((r) => CLOSED.includes(r)) || p.access === 'no' ? 'closed' : says.some((r) => LIMITED.includes(r)) || farm || categories.includes('swimming_area') ? 'limited' : null
   if (!entry) return null
   const name = p['seamark:name'] ?? p.name
+  if (entry === 'limited' && categories.includes('nature_reserve') && typeof name === 'string' && OPEN_ZONE.test(name)) return null
   return { entry, name: typeof name === 'string' && name ? name : null, categories: farm ? ['marine_farm'] : categories }
 }
 

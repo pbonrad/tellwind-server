@@ -86,6 +86,15 @@ describe('restricted areas (0.33)', () => {
     expect(restrictionOf({ 'seamark:type': 'harbour', access: 'no' })).toBeNull()
   })
 
+  it('the general protection areas of the German Wadden Sea are open to boats; other reserves mapped alike are not', () => {
+    const of = (name: string, restriction = 'restricted_entry') => restrictionOf(area(restriction, 'nature_reserve', 1, name))?.entry ?? null
+    expect(of('Allgemeines Schutzgebiet')).toBeNull()
+    expect(of('Allgemeines Schutzgebiet (nutzungsfreies Gebiet)')).toBeNull()
+    expect(of('Allgemeines Schutzgebiet', 'no_entry')).toBe('closed')
+    expect(of('Besonderes Schutzgebiet', 'no_entry')).toBe('closed')
+    expect(['Bollen van het Nieuwe Zand', 'Vitter Bodden (ost) und Trog', 'Naturschutzgebiet Holnis'].map((n) => of(n))).toEqual(Array(3).fill('limited'))
+  })
+
   it('swimming areas and marine farms, whatever they say of entry (0.38)', () => {
     const farm = { 'seamark:type': 'marine_farm', 'seamark:marine_farm:category': 'oysters_mussels' }
     expect(restrictionOf(farm)).toEqual({ entry: 'limited', name: null, categories: ['marine_farm'] })
