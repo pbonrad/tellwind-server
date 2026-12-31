@@ -676,6 +676,8 @@ export const en = {
   'departures.keyBeyond': 'forecast ends on the way',
   'departures.keyLow': 'Sail index under 50 %',
   'departures.tipWhen': '{depart} → {arrive}',
+  'departures.tipFair': 'With the boat',
+  'departures.tipLonger': '{time} longer',
   'departures.tipFiltered': 'Left out by the filters',
   'departures.enoughWater': 'With enough water',
   'departures.tightWater': 'With just enough water',

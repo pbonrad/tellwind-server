@@ -84,7 +84,7 @@ export function DepartureCard({
     return hour >= 0 && hour < 24 ? [{ d, left: `${(hour / 24) * 100}%` }] : []
   })
   // the hour under the mouse, in the card of the best departures' strip (owner's wish 2026-12-31); touch has none, a tap leaves then
-  const [over, setOver] = useState<{ depart: string; x: number } | null>(null)
+  const [over, setOver] = useState<{ depart: string; x: number; height: number } | null>(null)
   const tip = over && shown.find(({ d }) => d.depart === over.depart)
   const point = (e: PointerEvent<HTMLElement>) => {
     if (e.pointerType !== 'mouse') return
@@ -92,7 +92,7 @@ export function DepartureCard({
     const box = pick.getBoundingClientRect()
     const time = start + ((e.clientX - box.left) / box.width) * DAY
     const hour = shown.find(({ d }) => time >= Date.parse(d.depart) && time < Date.parse(d.depart) + HOUR)
-    setOver(hour ? { depart: hour.d.depart, x: pick.offsetLeft + ((Date.parse(hour.d.depart) + HOUR / 2 - start) / DAY) * pick.offsetWidth } : null)
+    setOver(hour ? { depart: hour.d.depart, x: pick.offsetLeft + ((Date.parse(hour.d.depart) + HOUR / 2 - start) / DAY) * pick.offsetWidth, height: pick.offsetHeight } : null)
   }
   const { level } = answer.rating
   const { current: pace, currentRough: rough } = answer.pace
@@ -177,7 +177,7 @@ export function DepartureCard({
           </div>
         ))}
         <Pick start={start} at={at} rows={rows.length} over={tip ? { depart: tip.d.depart, left: tip.left } : null} onPoint={point} onLeave={() => setOver(null)} onChoose={onChoose} />
-        {tip && departures ? <DepartureTip d={tip.d} x={over.x} y={0} out={filteredOut(tip.d, appliedBy(departures))} full /> : null}
+        {tip && departures ? <DepartureTip d={tip.d} x={over.x} y={0} height={over.height} out={filteredOut(tip.d, appliedBy(departures))} water={says?.differs === true} current={flow !== null} /> : null}
         <span className="depart-label" style={{ gridRow: last }} aria-hidden="true">
           {t('water.leave')}
         </span>

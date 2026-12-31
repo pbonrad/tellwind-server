@@ -272,16 +272,21 @@ describe('the hour under the mouse (owner, 2026-12-31)', () => {
   }
   const tip = () => document.querySelector('.departure-tip')?.textContent ?? null
   it('its times, level, Sail index, water and current, good or not; a click leaves at that hour', () => {
-    show(undefined, 0, { departures })
+    show(water(), 0, { departures, current: { from: at(0.25), windows: [{ from: at(2), to: at(3), longest: 0 }], longer: Array(200).fill(0), lock: null } as unknown as RouteCurrent })
     move(27)
     expect(tip()).toContain(formatWeekdayTime(at(2)))
-    for (const text of ['Sustained', 'Sail index 40 %', 'Enough water', 'With the current']) expect(tip()).toContain(text)
+    for (const text of ['LevelSustained', 'Sail40 %', 'WaterEnough', 'CurrentWith the boat']) expect(tip()).toContain(text)
     tap(27)
     expect(onChoose).toHaveBeenCalledWith(at(2))
     move(35)
-    for (const text of ['Just enough water', '1 h 00 min longer by the current', 'Left out by the filters']) expect(tip()).toContain(text)
+    for (const text of ['WaterJust enough', 'Current1 h 00 min longer', 'Left out by the filters']) expect(tip()).toContain(text)
     fireEvent.pointerOut(document.querySelector('.depart-pick')!)
     expect(tip()).toBeNull()
+  })
+  it('good water and a fair current are not said where the box has no line for them', () => {
+    show(undefined, 0, { departures })
+    move(27)
+    for (const text of ['Water', 'Current']) expect(tip()).not.toContain(text)
   })
   it('none by touch, or where no departure is known; a tap still leaves at the quarter', () => {
     show(undefined, 0, { departures })

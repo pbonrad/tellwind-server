@@ -21,7 +21,8 @@ export function spanText(w: { from: string; to: string }, day: string): string {
 /** "11:45", with the weekday where it is another day than `day`. */
 export const startText = (at: string, day: string) => (dayKey(at) === dayKey(day) ? formatTime(at) : formatWeekdayTime(at))
 
-export const longerText = (seconds: number) => t('current.longer', { time: formatDuration(Math.max(1, Math.round(seconds / LONGER_S)) * LONGER_S) })
+export const longerTime = (seconds: number) => formatDuration(Math.max(1, Math.round(seconds / LONGER_S)) * LONGER_S)
+export const longerText = (seconds: number) => t('current.longer', { time: longerTime(seconds) })
 
 export interface CurrentSays {
   fair: boolean

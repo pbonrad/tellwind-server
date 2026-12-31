@@ -1,11 +1,11 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icon.tsx'
 import type { RouteDeparture, RouteDepartures, RouteWater } from '../api/schema.gen.ts'
 import { dayKey, formatTime, formatWeekdayDay, formatWeekdayTime } from '../format/time.ts'
 import { format, formatDuration } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { arrivalText } from './closed.ts'
-import { longerText } from './current.ts'
+import { longerText, longerTime } from './current.ts'
 import { KNOT, LevelBadge, LIGHT_WIND_KN, percent, SailIndexBadge, sailReasons } from '../weather/WeatherOverview.tsx'
 import type { useRouteDepartures } from './queries.ts'
 import { depthText } from '../map/OnTheWay.tsx'
@@ -308,8 +308,8 @@ function DepartureStrip({
   const shown = hourOf(departAt)
   // the hour under the mouse or keyboard focus, in a card over the strip (owner's wish 2026-12-19: the browser's own
   // tooltip was one small line, late); touch has none, a tap chooses the hour and the passage shows it
-  const [tip, setTip] = useState<{ d: RouteDeparture; x: number; y: number } | null>(null)
-  const show = (d: RouteDeparture, el: HTMLElement) => setTip({ d, x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop })
+  const [tip, setTip] = useState<{ d: RouteDeparture; x: number; y: number; height: number } | null>(null)
+  const show = (d: RouteDeparture, el: HTMLElement) => setTip({ d, x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop, height: el.offsetHeight })
   const hide = (d: RouteDeparture) => setTip((cur) => (cur?.d === d ? null : cur))
   return (
     <div className="departure-strip" role="group" aria-label={t('departures.strip')} onPointerLeave={() => setTip(null)}>
@@ -372,7 +372,7 @@ function DepartureStrip({
           </div>
         )
       })}
-      {tip ? <DepartureTip d={tip.d} x={tip.x} y={tip.y} out={filteredOut(tip.d, filters)} /> : null}
+      {tip ? <DepartureTip d={tip.d} x={tip.x} y={tip.y} height={tip.height} out={filteredOut(tip.d, filters)} /> : null}
       <StripKey departures={departures} filters={filters} water={water} />
     </div>
   )
@@ -419,13 +419,29 @@ function StripKey({ departures, filters, water }: { departures: RouteDeparture[]
   )
 }
 
+/** From the card to its cell, as in `.departure-tip`. */
+const TIP_GAP = 9
+
+/** What is seen of the area an element scrolls in, in the window. */
+function scrollArea(el: HTMLElement): { top: number; bottom: number } {
+  let top = 0
+  let bottom = window.innerHeight
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (getComputedStyle(p).overflowY === 'visible') continue
+    const box = p.getBoundingClientRect()
+    top = Math.max(top, box.top)
+    bottom = Math.min(bottom, box.bottom)
+  }
+  return { top, bottom }
+}
+
 /**
- * One hour of the strip in a few lines (owner's wish 2026-12-19): departure and arrival, the level, then the Sail index
- * (with the strip's mark where low) and the miles behind it, and what else holds it back, each on its own line. Over the cell, kept inside the strip. The
- * cell's label says the same to screen readers. Over the box above too (owner's wish 2026-12-31), there with what is good about the
- * water and the current as well (`full`): the box has a line for each.
+ * One hour of the strip (owner's wish 2026-12-19; set out anew 2026-12-31, it was a heap of lines alike): departure and arrival, then
+ * the box's lines with their values (level, Sail index with the miles behind it, water, current), and under a hairline what else holds
+ * it back. Over the cell, kept inside the strip. The cell's label says the same to screen readers. Over the box above too (owner's wish
+ * 2026-12-31). Under the cell (`height`) where the panel's scroll area would cut it off above. `water` and `current` where the box has a line for them, there also when they are good; else only what is wrong.
  */
-export function DepartureTip({ d, x, y, out, full = false }: { d: RouteDeparture; x: number; y: number; out: boolean; full?: boolean }) {
+export function DepartureTip({ d, x, y, height, out, water = false, current = false }: { d: RouteDeparture; x: number; y: number; height: number; out: boolean; water?: boolean; current?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = ref.current
@@ -436,40 +452,74 @@ export function DepartureTip({ d, x, y, out, full = false }: { d: RouteDeparture
     el.style.left = `${left}px`
     // the pointer under its cell, also where the card is held inside the strip at an edge
     el.style.setProperty('--arrow-x', `${Math.max(10, Math.min(x - left, w - 10))}px`)
-  }, [x, y, d])
-  const lines: Array<{ text: string; mark?: boolean; reason?: boolean }> = []
-  if (!d.covered) lines.push({ text: t('departures.notCovered') })
-  else {
-    // the Sail index, then why not all of the way sails (owner's decisions 2026-12-19/20)
-    lines.push({ text: t('departures.sailIndex', { share: percent(d.sailIndex) }), mark: low(d) })
-    for (const text of reasons(d)) lines.push({ text, reason: true })
-  }
+    const { top, bottom } = scrollArea(strip)
+    const at = strip.getBoundingClientRect().top + y
+    const needs = el.offsetHeight + TIP_GAP
+    const below = at - needs < top && at + height + needs <= bottom
+    el.style.top = `${below ? y + height : y}px`
+    el.toggleAttribute('data-below', below)
+  }, [x, y, height, d])
+  const rows: Array<{ label: string; value: ReactNode }> = []
+  if (d.level !== null)
+    rows.push({
+      label: t('departCard.level'),
+      value: (
+        <>
+          <span className="rating-dot departure-tip-level" data-level={d.level} />
+          {t(`rating.label.${d.level}` as 'rating.label.1')}
+        </>
+      ),
+    })
+  if (d.covered)
+    rows.push({
+      label: t('departCard.sail'),
+      value: (
+        <>
+          {percent(d.sailIndex)}
+          {/* why not all of the way sails (owner's decisions 2026-12-19/20) */}
+          <span className="departure-tip-reasons">
+            {reasons(d).map((text) => (
+              <span key={text}>{text}</span>
+            ))}
+          </span>
+        </>
+      ),
+    })
+  if (d.mostWater !== null) rows.push({ label: t('departCard.water'), value: `${t('departCard.water.shallow')}, ${depthText(d.mostWater)}` })
+  else if (d.water && (d.water !== 'enough' || water)) rows.push({ label: t('departCard.water'), value: t(`departCard.water.${d.water}`) })
+  if (d.current && (!d.current.fair || current)) rows.push({ label: t('departCard.current'), value: d.current.fair ? t('departures.tipFair') : t('departures.tipLonger', { time: longerTime(d.current.longer) }) })
+  const notes: string[] = []
+  if (!d.covered) notes.push(t('departures.notCovered'))
+  if (d.closed) notes.push(arrivalText(d))
+  else if (d.wait >= 60) notes.push(t('closed.waits', { time: formatDuration(d.wait) }))
   const left = leaves(d)
-  if (left) lines.push({ text: left })
-  if (d.closed) lines.push({ text: arrivalText(d) })
-  else if (d.wait >= 60) lines.push({ text: t('closed.waits', { time: formatDuration(d.wait) }) })
-  if (d.dark === 'dark') lines.push({ text: t('departures.afterDark') })
-  else if (d.dark === 'sunrise') lines.push({ text: t('departures.beforeSunrise') })
-  else if (d.dark === 'sunset') lines.push({ text: t('departures.afterSunset') })
-  if (d.broken) lines.push({ text: t('departures.broken') })
-  const water = waterNote(d) ?? (full && d.water === 'enough' ? t('water.enough') : null)
-  if (water) lines.push({ text: water })
-  const current = currentNote(d) ?? (full && d.current ? t('current.with') : null)
-  if (current) lines.push({ text: current })
+  if (left) notes.push(left)
+  if (d.dark === 'dark') notes.push(t('departures.afterDark'))
+  else if (d.dark === 'sunrise') notes.push(t('departures.beforeSunrise'))
+  else if (d.dark === 'sunset') notes.push(t('departures.afterSunset'))
+  if (d.broken) notes.push(t('departures.broken'))
   return (
-    <div ref={ref} className="departure-tip" style={{ top: y }} aria-hidden="true">
+    <div ref={ref} className="departure-tip" aria-hidden="true">
       <strong className="departure-tip-when">
         {d.covered && !d.closed ? t('departures.tipWhen', { depart: formatWeekdayTime(d.depart), arrive: formatWeekdayTime(d.arrive) }) : formatWeekdayTime(d.depart)}
       </strong>
-      <LevelBadge level={d.level} />
-      <ul>
-        {lines.map((l) => (
-          <li key={l.text} className={l.reason ? 'departure-tip-reason muted' : undefined}>
-            {l.mark ? <span className="sailing-mark" /> : null}
-            {l.text.charAt(0).toUpperCase() + l.text.slice(1)}
-          </li>
-        ))}
-      </ul>
+      {rows.length ? (
+        <dl>
+          {rows.map((r) => (
+            <div key={r.label}>
+              <dt>{r.label}</dt>
+              <dd>{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {notes.length ? (
+        <ul>
+          {notes.map((text) => (
+            <li key={text}>{text.charAt(0).toUpperCase() + text.slice(1)}</li>
+          ))}
+        </ul>
+      ) : null}
       {out ? <p className="muted">{t('departures.tipFiltered')}</p> : null}
     </div>
   )

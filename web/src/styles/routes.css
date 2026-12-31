@@ -1811,7 +1811,8 @@
   z-index: 5;
   display: grid;
   justify-items: start;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  width: max-content;
   max-width: 100%;
   padding: var(--space-2) var(--space-3);
   /* lifted off the panel (owner's report 2026-12-19: hard to tell from the background): a surface step up, a firmer
@@ -1821,7 +1822,8 @@
   border-radius: var(--radius-small);
   background: var(--surface-2);
   box-shadow: 0 6px 20px rgb(0 0 0 / 30%);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
   pointer-events: none;
   transform: translateY(calc(-100% - 9px));
 }
@@ -1838,30 +1840,63 @@
   background: var(--surface-2);
   transform: translate(-50%, -50%) rotate(45deg);
 }
+/* no room above: under its cell, the pointer at the top */
+.departure-tip[data-below] {
+  transform: translateY(9px);
+}
+.departure-tip[data-below]::after {
+  top: 0;
+  transform: translate(-50%, -50%) rotate(225deg);
+}
+.departure-tip-when {
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* the box's lines: what it is, then its value */
+.departure-tip dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px var(--space-3);
+  margin: 0;
+}
+.departure-tip dl > div {
+  display: contents;
+}
+.departure-tip dt {
+  color: var(--muted);
+}
+.departure-tip dd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.departure-tip-level {
+  flex: none;
+  --level: var(--level-1);
+  width: 8px;
+  height: 8px;
+}
+.departure-tip-level[data-level='2'] { --level: var(--level-2); }
+.departure-tip-level[data-level='3'] { --level: var(--level-3); }
+.departure-tip-level[data-level='4'] { --level: var(--level-4); }
+.departure-tip-level[data-level='5'] { --level: var(--level-5); }
+/* why not all of the way is sailed: beside the share */
+.departure-tip-reasons {
+  display: grid;
+  color: var(--muted);
+}
+/* what else holds it back */
 .departure-tip ul {
   display: grid;
-  gap: 2px;
+  gap: 3px;
+  justify-self: stretch;
   margin: 0;
-  padding: 0;
+  padding: var(--space-2) 0 0;
+  border-top: 1px solid var(--border);
   list-style: none;
-}
-.departure-tip li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-/* why not all of the way is sailed: under the share, set in */
-.departure-tip-reason {
-  padding-left: var(--space-3);
-}
-.departure-tip p {
-  margin: 0;
-  font-size: 0.8rem;
-}
-.departure-tip .sailing-mark {
-  width: 12px;
-  height: 12px;
-  flex: none;
 }
 .departure-strip-hours,
 .departure-strip-day {
