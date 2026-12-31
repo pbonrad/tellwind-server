@@ -639,6 +639,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   those a later step has taken, or it would jump to ways that are only tried. Where only a part is worked out, the rest of the line stays as it is.
 - Map data for suggested routes ahead of them (owner, 2026-12-31, "can this be done on the server after the installation?"; the image stays as small as it is): not at the first start, when nobody has said where the boat sails, but in the
   background once a home harbour is set or a route saved. Measured with nothing there before: Den Helder to Harlingen 26 to 11 s, Warnemünde to Klintholm 26 to 9 s; 3 to 4 minutes and 13 to 33 MB for a harbour.
+- Search threads are not kept ready for the next route (owner, 2026-12-31: built, measured, dropped): 0.2 to 1.1 s saved on routes of 4 to 14 s, once slower, for up to 400 MB held meanwhile. A new thread started ahead saved 0.1 s; more memory for
+  short-lived data (`maxYoungGenerationSizeMb`) made some routes two to three times slower.
 - A route being worked out is very visible (owner, 2026-12-31): a small sailing boat, chosen of three drawings, with the step in words and the seconds. Names of seas, "does not need to be fully correct, just nice to read"; no "part 3 of 4", the boat shows it.
 - The general protection areas of the German Wadden Sea ("Allgemeines Schutzgebiet") are no longer "Restricted entry" (owner, 2026-12-31, Vlieland to Helgoland: "is this really no entry?"): the regulation (NordSBefV §§ 6, 7)
   forbids drying out and limits the speed, no more. By this legal term only: of 105 reserves in Europe mapped `restricted_entry` 72 are these, and many of the others do limit entry (Hiddensee, Bollen van het Nieuwe Zand, Nørskov Vig, Holnis).
