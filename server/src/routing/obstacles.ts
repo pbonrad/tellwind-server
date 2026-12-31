@@ -65,6 +65,7 @@ export class Obstacles {
   round: [Lateral, Lateral][] = []
   /** Replaced, never changed, once the tiles show others. */
   channels: Channel[] = []
+  #ahead: { channels: Channel[]; cells: Set<number> } | null = null
   /** From gate to gate, where marks stand too far apart for a channel, and between those that stand by turns. */
   #gates: (ReturnType<typeof gatesIn>[number] & { byTurns?: boolean })[] = []
   /** The wide ones, too wide for a channel. */
@@ -139,13 +140,8 @@ export class Obstacles {
     // close round a cardinal mark, and further the quarter on its dangerous side
     const wide = radius * CARDINAL_FACTOR
     // but not where a marked channel leads past it
-    const ahead = this.channels.flatMap(({ line, half }) =>
-      [[line[1]!, line[0]!, half[0]!] as const, [line.at(-2)!, line.at(-1)!, half.at(-1)!] as const].map(([a, b, side]) => {
-        const f = AHEAD_M / (distances([a, b])[1]! || 1)
-        return { a: b, b: [b[0] + (b[0] - a[0]) * f, b[1] + (b[1] - a[1]) * f], reach: Math.max(side, 1.25 * cellM) }
-      }),
-    )
-    const open = (cell: number) => ahead.some((l) => nearestOn(l.a, l.b, grid.placeOf(cell)).off <= l.reach)
+    const ahead = this.#cellsAhead()
+    const open = (cell: number) => ahead.has(cell)
     this.#avoidMarks(open)
     for (const { safe, place } of radius ? this.cardinals.values() : []) {
       const at = grid.positionOf(place[0], place[1])
@@ -165,6 +161,32 @@ export class Obstacles {
     this.#router.schemes?.block(blocked)
     for (const i of ends) if (i < blocked.length) blocked[i] = 0
     this.price(costs)
+  }
+
+  /** The cells straight on from the ends of the channels (`AHEAD_M`): worked out once for the same channels, as every cell near a mark asks. */
+  #cellsAhead(): Set<number> {
+    if (this.#ahead?.channels === this.channels) return this.#ahead.cells
+    const { grid } = this.#router
+    const { width, height, cellM } = grid
+    const cells = new Set<number>()
+    for (const { line, half } of this.channels) {
+      for (const [a, b, side] of [[line[1]!, line[0]!, half[0]!] as const, [line.at(-2)!, line.at(-1)!, half.at(-1)!] as const]) {
+        const f = AHEAD_M / (distances([a, b])[1]! || 1)
+        const end: [number, number] = [b[0] + (b[0] - a[0]) * f, b[1] + (b[1] - a[1]) * f]
+        const reach = Math.max(side, 1.25 * cellM)
+        const [p, q] = [grid.positionOf(...b), grid.positionOf(...end)]
+        // with room to spare: a cell's size changes with the latitude
+        const more = (reach / cellM) * 1.25 + 2
+        for (let y = Math.max(0, Math.floor(Math.min(p.y, q.y) - more)); y <= Math.min(height - 1, Math.max(p.y, q.y) + more); y++) {
+          for (let x = Math.max(0, Math.floor(Math.min(p.x, q.x) - more)); x <= Math.min(width - 1, Math.max(p.x, q.x) + more); x++) {
+            const cell = y * width + x
+            if (nearestOn(b, end, grid.placeOf(cell)).off <= reach) cells.add(cell)
+          }
+        }
+      }
+    }
+    this.#ahead = { channels: this.channels, cells }
+    return cells
   }
 
   /** Opens the cells between the marks, on the legs where the depths are coarse and show no way for this draft. */

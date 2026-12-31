@@ -21,7 +21,8 @@ export class Schemes {
   readonly #grid: Grid
   /** By cell: the lane's leg whose direction counts there, 0: none. */
   readonly #leg: Uint16Array
-  readonly #kind: Uint8Array
+  /** By cell; 0: none, nothing is dearer there (`extra`). */
+  readonly kinds: Uint8Array
   /** By cell: which scheme, from 1; 255: all the rest. */
   readonly #scheme: Uint8Array
   /** Each leg's direction, the way its traffic goes. */
@@ -44,7 +45,7 @@ export class Schemes {
     this.#grid = grid
     const cells = grid.width * grid.height
     this.#leg = new Uint16Array(cells)
-    this.#kind = new Uint8Array(cells)
+    this.kinds = new Uint8Array(cells)
     this.#scheme = new Uint8Array(cells)
     const at = (line: [number, number][]) => line.map((p) => grid.positionOf(...p))
     const legs = this.#lanes(mapped.lanes.map(at), mapped.edges.map(at))
@@ -102,7 +103,7 @@ export class Schemes {
               if (off >= near[cell]!) continue
               near[cell] = Math.ceil(off)
               this.#leg[cell] = leg
-              this.#kind[cell] = LANE
+              this.kinds[cell] = LANE
             }
           }
         }
@@ -130,7 +131,7 @@ export class Schemes {
             }
             if (!best.leg) continue
             this.#leg[y * width + x] = best.leg
-            this.#kind[y * width + x] = ZONE
+            this.kinds[y * width + x] = ZONE
           }
         }
       }
@@ -164,7 +165,7 @@ export class Schemes {
   #beside(): void {
     const { width, height, cellM } = this.#grid
     const reach = SCHEME.beside / cellM
-    const kind = this.#kind
+    const kind = this.kinds
     for (let i = 0; i < kind.length; i++) {
       if (!this.#leg[i]) continue
       const [x, y] = [i % width, Math.floor(i / width)]
@@ -178,12 +179,37 @@ export class Schemes {
 
   /** On top of what a cell costs for its length, on a course (`dx`, `dy`, y to the south) of any length. */
   extra(cell: number, dx: number, dy: number): number {
-    const kind = this.#kind[cell]
+    const kind = this.kinds[cell]
     if (!kind) return 0
     if (kind === BESIDE) return SCHEME.near
     const leg = this.#leg[cell]!
     const cos = (this.#sign * (dx * this.#ux[leg]! + dy * this.#uy[leg]!)) / Math.hypot(dx, dy)
     return cos * cos * (cos < 0 && kind === LANE ? SCHEME.against : SCHEME.along)
+  }
+
+  /** The least of it on any course. */
+  leastExtra = (cell: number): number => (this.kinds[cell] === BESIDE ? SCHEME.near : 0)
+
+  /** A number for the traffic in a square of cells where it is the same in all of them; 0: it is not, or there is none. */
+  trafficIn(x0: number, y0: number, size: number): number {
+    const { width, height } = this.#grid
+    let same = -1
+    for (let y = y0; y < Math.min(height, y0 + size); y++) {
+      for (let cell = y * width + x0; cell < y * width + Math.min(width, x0 + size); cell++) {
+        const kind = this.kinds[cell]
+        const traffic = kind === LANE || kind === ZONE ? this.#leg[cell]! * 4 + kind : 0
+        if (!traffic || (same >= 0 && same !== traffic)) return 0
+        same = traffic
+      }
+    }
+    return Math.max(0, same)
+  }
+
+  /** What a course against or along such traffic costs on top, as `extra`. */
+  extraIn(traffic: number, dx: number, dy: number): number {
+    const leg = traffic >> 2
+    const cos = (this.#sign * (dx * this.#ux[leg]! + dy * this.#uy[leg]!)) / Math.hypot(dx, dy)
+    return cos * cos * (cos < 0 && (traffic & 3) === LANE ? SCHEME.against : SCHEME.along)
   }
 
   /** Whether a place lies in a lane or a zone, where a line better does not turn. */
@@ -209,7 +235,7 @@ export class Schemes {
     const found: { angle: number; length: number; leg: number }[] = []
     let open = false
     this.#along(line, (cell, dx, dy, length) => {
-      if (this.#kind[cell] !== LANE) return void (open = false)
+      if (this.kinds[cell] !== LANE) return void (open = false)
       const leg = this.#leg[cell]!
       const angle = (Math.acos(Math.max(-1, Math.min(1, (dx * this.#ux[leg]! + dy * this.#uy[leg]!) / Math.hypot(dx, dy)))) * 180) / Math.PI
       const last = found.at(-1)

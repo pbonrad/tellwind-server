@@ -177,27 +177,31 @@ function doubt(grid: Grid, coarse: Uint16Array): void {
 export function distanceFrom(width: number, height: number, is: (i: number) => boolean, most: number): Uint8Array {
   const out = new Uint8Array(width * height)
   for (let i = 0; i < out.length; i++) out[i] = is(i) ? 0 : most
-  const near = (i: number, j: number, step: number) => {
-    if (out[j]! + step < out[i]!) out[i] = out[j]! + step
-  }
+  // there and back, each cell from those before it: the innermost loops of many a preparation
   for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x
-      if (x) near(i, i - 1, 10)
-      if (!y) continue
-      near(i, i - width, 10)
-      if (x) near(i, i - width - 1, 14)
-      if (x < width - 1) near(i, i - width + 1, 14)
+    for (let x = 0, i = y * width; x < width; x++, i++) {
+      let off = out[i]!
+      if (!off) continue
+      if (x && out[i - 1]! + 10 < off) off = out[i - 1]! + 10
+      if (y) {
+        if (out[i - width]! + 10 < off) off = out[i - width]! + 10
+        if (x && out[i - width - 1]! + 14 < off) off = out[i - width - 1]! + 14
+        if (x < width - 1 && out[i - width + 1]! + 14 < off) off = out[i - width + 1]! + 14
+      }
+      out[i] = off
     }
   }
   for (let y = height - 1; y >= 0; y--) {
-    for (let x = width - 1; x >= 0; x--) {
-      const i = y * width + x
-      if (x < width - 1) near(i, i + 1, 10)
-      if (y === height - 1) continue
-      near(i, i + width, 10)
-      if (x < width - 1) near(i, i + width + 1, 14)
-      if (x) near(i, i + width - 1, 14)
+    for (let x = width - 1, i = y * width + x; x >= 0; x--, i--) {
+      let off = out[i]!
+      if (!off) continue
+      if (x < width - 1 && out[i + 1]! + 10 < off) off = out[i + 1]! + 10
+      if (y < height - 1) {
+        if (out[i + width]! + 10 < off) off = out[i + width]! + 10
+        if (x < width - 1 && out[i + width + 1]! + 14 < off) off = out[i + width + 1]! + 14
+        if (x && out[i + width - 1]! + 14 < off) off = out[i + width - 1]! + 14
+      }
+      out[i] = off
     }
   }
   return out

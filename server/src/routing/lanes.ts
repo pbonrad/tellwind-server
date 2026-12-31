@@ -17,7 +17,8 @@ const ROW = 3
  * What counts is the row: water outside of it is dear, and to cross it a lot: once to a harbour behind it, not out and back for a short cut.
  */
 export class Lanes {
-  readonly #kind: Uint8Array
+  /** By cell; 0: none, nothing is dearer there (`extra`). */
+  readonly kinds: Uint8Array
   readonly #grid: Grid
   #rows = 0
 
@@ -29,7 +30,7 @@ export class Lanes {
 
   private constructor(grid: Grid, rows: SportRows) {
     this.#grid = grid
-    this.#kind = new Uint8Array(grid.width * grid.height)
+    this.kinds = new Uint8Array(grid.width * grid.height)
     const at = (p: [number, number]) => grid.positionOf(...p)
     rows.sides.forEach(({ sport, main }, side) => {
       const across = rows.sides[1 - side]!.marks.map(at)
@@ -61,9 +62,9 @@ export class Lanes {
       const [cx, cy] = [Math.floor(x), Math.floor(y)]
       if (cx < 0 || cy < 0 || cx >= width || cy >= height) return
       const cell = cy * width + cx
-      const known = this.#kind[cell]!
+      const known = this.kinds[cell]!
       // outside of one row may lie inside of another
-      if (known !== IN && !(kind === OUTSIDE && known === ROW)) this.#kind[cell] = kind
+      if (known !== IN && !(kind === OUTSIDE && known === ROW)) this.kinds[cell] = kind
     }
     const parts = Math.ceil(length * 2)
     for (let k = 0; k <= parts; k++) {
@@ -96,17 +97,17 @@ export class Lanes {
 
   /** On top of what a cell costs for its length. */
   extra(cell: number): number {
-    const kind = this.#kind[cell]
+    const kind = this.kinds[cell]
     return kind === ROW ? SPORT.cost.row : kind === OUTSIDE ? SPORT.cost.outside : 0
   }
 
   /** Whether a lane for pleasure craft leads there. */
   isLane(cell: number): boolean {
-    return this.#kind[cell] === IN
+    return this.kinds[cell] === IN
   }
 
   /** Between marks: the shore beside says nothing there. */
   mark(marked: Uint8Array): void {
-    for (let i = 0; i < marked.length; i++) if (this.#kind[i] === IN) marked[i] = 1
+    for (let i = 0; i < marked.length; i++) if (this.kinds[i] === IN) marked[i] = 1
   }
 }

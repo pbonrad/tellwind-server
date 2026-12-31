@@ -4,6 +4,7 @@ import { SPARE_M } from '../seascape/along.ts'
 import { DRYING, UNKNOWN } from '../seascape/tiles.ts'
 import { closed, deepestAround, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
 import type { Lanes } from './lanes.ts'
+import { BLOCK, mostFor, Outlook } from './outlook.ts'
 import type { Schemes } from './schemes.ts'
 import { Walls } from './walls.ts'
 import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, DRIES_M, HIGH_WATER_COST, IN_FAIRWAY, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
@@ -59,6 +60,41 @@ const STEPS: Step[] = [
   ),
 ]
 
+/** The same as numbers side by side, for the innermost loop. */
+const DX = Int32Array.from(STEPS, (s) => s.dx)
+const DY = Int32Array.from(STEPS, (s) => s.dy)
+const BETWEEN = Uint8Array.from(STEPS, (s) => (s.by ? 1 : 0))
+
+/** A `FlatQueue` over typed arrays that grow: the same order, for many millions of cells. */
+class Queue extends FlatQueue<number> {
+  constructor() {
+    super(1 << 16, Float64Array, Int32Array)
+  }
+
+  override push(item: number, priority: number): void {
+    if (this.length === this.capacity) {
+      this.capacity *= 2
+      const [ids, values] = [new Int32Array(this.capacity), new Float64Array(this.capacity)]
+      ids.set(this.ids)
+      values.set(this.values)
+      // as `FlatQueue` keeps those of a fixed size
+      this.ids = ids as unknown as number[]
+      this.values = values as unknown as number[]
+    }
+    super.push(item, priority)
+  }
+
+  /** Only asked while there is one. */
+  override pop(): number {
+    return super.pop()!
+  }
+}
+
+/** A search that looks at more cells than this is worth an outlook (outlook.ts) first, and the next ones are too. */
+const SMALL = 700_000
+/** It leaves out enough where the way found in the corridor costs at most so many times what the blocks tell. */
+const PAYS = 1.03
+
 /** Everything about one grid and draft; `blocked` (1: closed) and `channel` (1: between the marks) can be changed between searches. */
 export class Router {
   readonly grid: Grid
@@ -83,6 +119,8 @@ export class Router {
   /** What each cell costs in the last `search` (−1: not asked for yet), for what is worked out from its way. */
   readonly #known: Float64Array
   #knownFor: Costs | null = null
+  /** The same for other costs, only while a line is moved to the middle of its fairways (`keep`). */
+  #kept: { costs: Costs; known: Float64Array } | null = null
   readonly #away: Uint8Array
   readonly #far: number
   /** How much deeper the water close by is (cm), as far as it matters. */
@@ -91,6 +129,15 @@ export class Router {
   readonly #deeperOut: Int16Array
   /** Within `DEEPER.near` of a marked channel. */
   #besideMarked: Uint8Array
+  /** The least any open cell costs, by `BLOCK` (Infinity: all closed, −1: not asked for yet), and in it with the blocks around it. */
+  readonly #leastIn: Float64Array
+  readonly #leastAround: Float64Array
+  readonly #outlook: Outlook
+  /** Whether it leaves out enough of the water; null: no search here has looked at more than `SMALL` yet. */
+  #outlookPays: boolean | null = null
+  readonly #small: number
+  /** The traffic in each block (`Schemes.trafficIn`, −1: not asked for yet). */
+  readonly #lanesIn = new WeakMap<Schemes, Int32Array>()
   /** Cells, then the network's points. */
   #cost: Float32Array
   /** The step into a cell; −1: from a point of the network. */
@@ -104,11 +151,15 @@ export class Router {
   readonly #steps: { to: Int32Array; first: Int32Array; second: Int32Array; length: Float64Array }
   /** Where routes start and end, by what it was worked out from (`state`): a few numbers each. */
   readonly #ends = new Map<string, [number, number] | 'none' | 'apart'>()
+  /** Where the search goes on, kept between searches with the room it has grown to. */
+  readonly #queue = new Queue()
   /** The last search and what it was worked out from. */
   #last: { state: string; found: { path: number[]; costs: number[] } | null } | null = null
 
-  constructor(grid: Grid, draftM: number) {
+  /** `small`: other than `SMALL`, for tests. */
+  constructor(grid: Grid, draftM: number, small = SMALL) {
     this.grid = grid
+    this.#small = small
     this.walls = new Walls(grid.width, grid.height)
     this.#draft = Math.round(draftM * 100)
     this.#far = Math.min(255, Math.round((SHORE_M / grid.cellM) * 10))
@@ -127,6 +178,9 @@ export class Router {
     this.slow = new Uint8Array(cells)
     this.marked = new Uint8Array(cells)
     this.barred = new Uint8Array(cells)
+    this.#outlook = new Outlook(grid.width, grid.height)
+    this.#leastIn = new Float64Array(this.#outlook.blocks * Math.ceil(grid.height / BLOCK))
+    this.#leastAround = new Float64Array(this.#leastIn.length)
     this.#known = new Float64Array(cells)
     this.#cost = new Float32Array(cells)
     this.#from = new Int8Array(cells)
@@ -210,7 +264,10 @@ export class Router {
 
   /** On top of `costOf` in a scheme, by the course (`dx`, `dy`, y to the south), and at the rows of buoys for pleasure craft. */
   courseCost(i: number, dx: number, dy: number): number {
-    return dx || dy ? (this.schemes?.extra(i, dx, dy) ?? 0) + (this.lanes?.extra(i) ?? 0) : 0
+    const { schemes, lanes } = this
+    // nearly all water lies in neither
+    if (!(schemes !== null && schemes.kinds[i]) && !(lanes !== null && lanes.kinds[i])) return 0
+    return dx || dy ? (schemes?.extra(i, dx, dy) ?? 0) + (lanes?.extra(i) ?? 0) : 0
   }
 
   /** What a cell costs per cell of length; 0: closed. */
@@ -221,11 +278,70 @@ export class Router {
     return c && bar ? c + this.barredCost[bar]! : c
   }
 
+  /** Whether a cell is open: the same as whether `costOf` is more than 0. */
+  #opens(i: number, costs: Costs): boolean {
+    if (this.barred[i] === BARRED.closed) return false
+    if (this.channel[i]) return true
+    const d = this.grid.depth[i]!
+    return !closed(d) && !this.blocked[i] && (d >= this.#draft || costs.red !== null)
+  }
+
+  /** What cells cost by the last search's costs, as far as `costThen` knows (−1: not asked for yet); null: by others. */
+  knownBy(costs: Costs): Float64Array | null {
+    return costs === this.#knownFor ? this.#known : null
+  }
+
+  /** From now on `costThen` keeps what it works out by these costs as well, until the next search or `keep`. */
+  keep(costs: Costs): void {
+    this.#kept = { costs, known: (this.#kept?.known ?? new Float64Array(this.cells)).fill(-1) }
+  }
+
   /** The same as when the last search began; nothing may have been closed, opened or priced since. */
   costThen(i: number, costs: Costs): number {
-    if (costs !== this.#knownFor) return this.costOf(i, costs)
+    if (costs !== this.#knownFor) {
+      if (costs !== this.#kept?.costs) return this.costOf(i, costs)
+      const { known } = this.#kept
+      return known[i]! < 0 ? (known[i] = this.costOf(i, costs)) : known[i]!
+    }
     const c = this.#known[i]!
     return c < 0 ? (this.#known[i] = this.costOf(i, costs)) : c
+  }
+
+  /** No open cell up to `BLOCK` from this place costs less, by the last search's costs; Infinity: none is open. As `costThen`, right after the search only. */
+  leastNear = (x: number, y: number): number => this.#least(Math.floor(y / BLOCK) * this.#outlook.blocks + Math.floor(x / BLOCK))
+
+  /** The same for a block and those around it. */
+  #least = (block: number): number => {
+    const known = this.#leastAround[block]!
+    if (known >= 0) return known
+    const across = this.#outlook.blocks
+    const [bx, by] = [block % across, Math.floor(block / across)]
+    let least = Infinity
+    for (let y = Math.max(0, by - 1); y <= by + 1; y++) {
+      for (let x = Math.max(0, bx - 1); x <= Math.min(across - 1, bx + 1); x++) {
+        const there = y * across + x
+        if (there >= this.#leastIn.length) continue
+        if (this.#leastIn[there]! < 0) this.#leastIn[there] = this.#leastOf(x * BLOCK, y * BLOCK)
+        if (this.#leastIn[there]! < least) least = this.#leastIn[there]!
+      }
+    }
+    return (this.#leastAround[block] = least)
+  }
+
+  #leastOf(x0: number, y0: number): number {
+    const { width, height } = this.grid
+    const { schemes, lanes } = this
+    let least = Infinity
+    for (let y = y0; y < Math.min(height, y0 + BLOCK); y++) {
+      for (let i = y * width + x0; i < y * width + Math.min(width, x0 + BLOCK); i++) {
+        const c = this.#known[i]! < 0 ? this.costOf(i, this.#knownFor!) : this.#known[i]!
+        if (!c) continue
+        // what comes on top on any course
+        const all = c + (schemes ? schemes.leastExtra(i) : 0) + (lanes ? lanes.extra(i) : 0)
+        if (all < least) least = all
+      }
+    }
+    return least
   }
 
   #waterCost(i: number, costs: Costs): number {
@@ -297,43 +413,108 @@ export class Router {
     const state = this.state(start, end, costs)
     if (this.#last?.state === state) {
       // what `costThen` was asked since may be of other water
-      this.#known.fill(-1)
-      this.#knownFor = costs
-    } else this.#last = { state, found: this.#searched(start, end, costs) }
+      this.#forget(costs)
+    } else {
+      this.#forget(costs)
+      // the outlook takes longer than a small search
+      const found = this.#outlookPays === true ? undefined : this.#searched(start, end, costs, null, this.#outlookPays === null ? this.#small : Infinity)
+      this.#last = { state, found: found === undefined ? this.#narrowed(start, end, costs) : found }
+    }
     return this.#last.found
   }
 
-  #searched(start: number, end: number, costs: Costs): { path: number[]; costs: number[] } | null {
+  /** What was known of the cells' costs. */
+  #forget(costs: Costs): void {
+    this.#known.fill(-1)
+    this.#leastIn.fill(-1)
+    this.#leastAround.fill(-1)
+    this.#knownFor = costs
+  }
+
+  /** The search without the water where no better way can lead (outlook.ts). */
+  #narrowed(start: number, end: number, costs: Costs): { path: number[]; costs: number[] } | null {
+    const { width } = this.grid
+    const across = this.#outlook.blocks
+    const blockOf = (cell: number) => Math.floor(Math.floor(cell / width) / BLOCK) * across + Math.floor((cell % width) / BLOCK)
+    const node = (i: number) => (i < this.cells ? blockOf(i) : this.#leastIn.length + i - this.cells)
+    const net = this.#network
+    const at = Int32Array.from(net?.x ?? [], (x, p) => {
+      const cell = this.#cellAt(x, net!.y[p]!)
+      return cell < 0 ? -1 : blockOf(cell)
+    })
+    const ahead = this.#outlook.towards(node(start), node(end), this.#least, this.schemes && this.#traffic(this.schemes), net, at)
+    // the blocks are never more closed than their cells
+    if (!ahead) return this.#searched(start, end, costs, null)
+    const first = this.#searched(start, end, costs, { left: ahead.corridor, most: Number.MAX_VALUE })
+    const most = first && mostFor(first.costs.at(-1)!)
+    // else nearly as much is left to look at as without: traffic lanes and locks cost more than the blocks tell
+    this.#outlookPays = most !== null && most <= ahead.left[node(start)]! * PAYS
+    return this.#searched(start, end, costs, most !== null && this.#outlookPays ? { left: ahead.left, most } : null)
+  }
+
+  /** What traffic lanes cost on top at least in a block and those around it, by the course. */
+  #traffic(schemes: Schemes): (block: number, dx: number, dy: number) => number {
+    const across = this.#outlook.blocks
+    const known = this.#lanesIn.get(schemes) ?? new Int32Array(this.#leastIn.length).fill(-1)
+    this.#lanesIn.set(schemes, known)
+    const inside = (block: number) => (known[block]! < 0 ? (known[block] = schemes.trafficIn((block % across) * BLOCK, Math.floor(block / across) * BLOCK, BLOCK)) : known[block]!)
+    return (block, dx, dy) => {
+      if (!inside(block)) return 0
+      let least = Infinity
+      let last = 0
+      for (const by of [0, -across - 1, -across, -across + 1, -1, 1, across - 1, across, across + 1]) {
+        const there = block + by
+        const traffic = there >= 0 && there < known.length ? inside(there) : 0
+        if (!traffic) return 0
+        if (traffic !== last) least = Math.min(least, schemes.extraIn(traffic, dx, dy))
+        last = traffic
+      }
+      return least
+    }
+  }
+
+  /** `within`: only where what is left from a block (or a point of the network) and the way so far come to at most so much. Undefined: more than so many cells (`giveUp`) looked at. */
+  #searched(start: number, end: number, costs: Costs, within: { left: Float64Array; most: number } | null): { path: number[]; costs: number[] } | null
+  #searched(start: number, end: number, costs: Costs, within: null, giveUp: number): { path: number[]; costs: number[] } | null | undefined
+  #searched(start: number, end: number, costs: Costs, within: { left: Float64Array; most: number } | null, giveUp = Infinity): { path: number[]; costs: number[] } | null | undefined {
     const { width, height } = this.grid
     const known = this.#known
     const hasPoints = this.#hasPoints
     const { to, first: firstOf, second: secondOf, length: lengthOf } = this.#steps
-    this.#known.fill(-1)
-    this.#knownFor = costs
+    const across = this.#outlook.blocks
+    const blocks = this.#leastIn.length
+    const rest = within?.left ?? null
+    const most = within?.most ?? Infinity
     const cost = this.#cost.fill(Infinity)
     const from = this.#from.fill(-1)
     const done = this.#done.fill(0)
-    const queue = new FlatQueue<number>()
+    const queue = this.#queue
+    queue.length = 0
     const net = this.#network
     const cells = this.cells
-    const byCourse = this.schemes !== null || this.lanes !== null
+    // nearly all water lies in neither
+    const [inScheme, inLane] = [this.schemes?.kinds ?? null, this.lanes?.kinds ?? null]
     /** Where a point was reached from; and a cell reached from a point. */
     const before = new Int32Array(net?.x.length ?? 0)
     const entered = new Map<number, number>()
     const { x: endX, y: endY } = this.positionOf(end)
-    const left = (i: number) => {
-      const x = Math.abs((i < cells ? (i % width) + 0.5 : net!.x[i - cells]!) - endX)
-      const y = Math.abs((i < cells ? Math.floor(i / width) + 0.5 : net!.y[i - cells]!) - endY)
-      const [long, short] = x > y ? [x, y] : [y, x]
+    const leftAt = (atX: number, atY: number) => {
+      const x = Math.abs(atX - endX)
+      const y = Math.abs(atY - endY)
+      const long = x > y ? x : y
+      const short = x > y ? y : x
       return (long > 2 * short ? long + (Math.sqrt(5) - 2) * short : (Math.sqrt(5) - Math.SQRT2) * long + (2 * Math.SQRT2 - Math.sqrt(5)) * short) * LEAST_COST
     }
+    const left = (i: number) => (i < cells ? leftAt((i % width) + 0.5, Math.floor(i / width) + 0.5) : leftAt(net!.x[i - cells]!, net!.y[i - cells]!))
+    let looked = 0
     cost[start] = 0
     queue.push(start, left(start))
     while (queue.length) {
-      const i = queue.pop()!
+      const i = queue.pop()
       if (done[i]) continue
       done[i] = 1
       if (i === end) break
+      if (++looked > giveUp) return undefined
       if (i >= cells) {
         const point = i - cells
         for (const k of net!.at[point]!) {
@@ -341,7 +522,7 @@ export class Router {
           const next = w.a === point ? w.b : w.a
           if (done[cells + next]) continue
           const g = cost[i]! + net!.cost[k]!
-          if (g < cost[cells + next]!) {
+          if (g < cost[cells + next]! && !(rest && g + rest[blocks + next]! > most)) {
             cost[cells + next] = g
             before[next] = i
             queue.push(cells + next, g + left(cells + next))
@@ -359,7 +540,7 @@ export class Router {
       }
       for (const point of net && hasPoints[i] ? this.#within.get(i)! : []) {
         const g = cost[i]! + CHANGE_COST
-        if (done[cells + point] || g >= cost[cells + point]! || this.walled(i, cells + point)) continue
+        if (done[cells + point] || (rest && g + rest[blocks + point]! > most) || g >= cost[cells + point]! || this.walled(i, cells + point)) continue
         cost[cells + point] = g
         before[point] = i
         queue.push(cells + point, g + left(cells + point))
@@ -372,8 +553,9 @@ export class Router {
       // the innermost loop of all: a few million cells times sixteen
       for (let k = 0; k < 16; k++) {
         const j = i + to[k]!
+        const dx = DX[k]!
+        const dy = DY[k]!
         if (!inside) {
-          const { dx, dy } = STEPS[k]!
           if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height) continue
         }
         if (done[j]) continue
@@ -381,8 +563,7 @@ export class Router {
         if (c < 0) c = known[j] = this.costOf(j, costs)
         if (!c) continue
         const length = lengthOf[k]!
-        const { by } = STEPS[k]!
-        if (by) {
+        if (BETWEEN[k]) {
           // no better however cheap the cells beside are
           if (soFar + length * (k >= 8 ? c / 2 : c) >= cost[j]!) continue
           // the two cells beside the step must be open too; a long one leads through them
@@ -396,12 +577,12 @@ export class Router {
           if (!second) continue
           if (k >= 8) c = c / 2 + (first + second) / 4
         }
-        if (byCourse) c += this.courseCost(j, STEPS[k]!.dx, STEPS[k]!.dy)
+        if ((inScheme !== null && inScheme[j]) || (inLane !== null && inLane[j])) c += this.courseCost(j, dx, dy)
         const g = soFar + length * c
-        if (g < cost[j]! && !(near && this.#stepWalled(i, j, STEPS[k]!))) {
+        if (g < cost[j]! && !(rest !== null && g + rest[((y + dy) >> 2) * across + ((x + dx) >> 2)]! > most) && !(near && this.#stepWalled(i, j, STEPS[k]!))) {
           cost[j] = g
           from[j] = k
-          queue.push(j, g + left(j))
+          queue.push(j, g + leftAt(x + dx + 0.5, y + dy + 0.5))
         }
       }
     }
@@ -493,7 +674,7 @@ export class Router {
     const sizes: number[] = []
     /** 1: open, 2: closed. */
     const seen = new Uint8Array(cells)
-    const open = (i: number) => (seen[i] ||= this.costOf(i, costs) ? 1 : 2) === 1
+    const open = (i: number) => (seen[i] ||= this.#opens(i, costs) ? 1 : 2) === 1
     for (let start = 0; start < cells; start++) {
       if (water[start]! >= 0 || !open(start)) continue
       let top = 0
@@ -515,7 +696,8 @@ export class Router {
           }
           continue
         }
-        for (const j of [x ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
+        for (let k = 0; k < 4; k++) {
+          const j = k === 0 ? (x ? i - 1 : -1) : k === 1 ? (x < width - 1 ? i + 1 : -1) : k === 2 ? i - width : i + width
           if (j < 0 || j >= cells || water[j]! >= 0 || !open(j)) continue
           water[j] = sizes.length
           stack[top++] = j

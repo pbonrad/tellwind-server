@@ -9,6 +9,8 @@ import { BEND, CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, FAIRWAY_TURNS, LEAST_COST
 
 /** One place in so many along a leg is looked at first. */
 const GLANCE = 12
+/** So many looks at a leg, three to a cell, lie within `Router.leastNear` of the one in their middle. */
+const STRETCH = 24
 /** What a leg costs that no rule allows, as the search found it (cells): more than any way of allowed ones. */
 const AS_FOUND = 1e6
 
@@ -274,6 +276,7 @@ export class Drawing {
     }
     // there the middle says where to go, not the shore or deeper water beside
     const inFairway = { ...costs, shore: 0, edge: 0, deeper: 0 }
+    this.#router.keep(inFairway)
     this.#clear = this.#foreignMarks()
     let moved = false
     const out = [...line]
@@ -327,14 +330,20 @@ export class Drawing {
       return [p, ...[...near.values()].sort((a, b) => a.far - b.far).slice(0, old.includes(p) ? FAIRWAY_TURNS.places : FAIRWAY_TURNS.extra).map((n) => n.place)]
     })
     // a leg no more outside of it than the ones it takes the place of, and through no more doubtful water
+    /** Asked for twice for each leg, one after the other. */
+    let asked: { a: [number, number]; b: [number, number]; course: ReturnType<typeof fairways.course> } | null = null
+    const course = (a: [number, number], b: [number, number]) => {
+      if (asked?.a !== a || asked.b !== b) asked = { a, b, course: fairways.course([a, b]) }
+      return asked.course
+    }
     const left = [0]
     const doubtful = [0]
     for (const [k, b] of line.slice(1).entries()) doubtful.push(doubtful[k]! + (this.#legCost(line[k]!, b, costs, Infinity)?.doubtful ?? 0))
     line.slice(1).forEach((b, k) => left.push(left[k]! + fairways.course([line[k]!, b]).outside))
-    const stays = (a: Step, at: [number, number], k: number) => fairways.course([a.at, at]).outside <= left[k]! - left[a.k]! + 1
+    const stays = (a: Step, at: [number, number], k: number) => course(a.at, at).outside <= left[k]! - left[a.k]! + 1
     interface Step { at: [number, number]; k: number; cost: number; from: Step | null }
     const steps: Step[] = [{ at: line[0]!, k: 0, cost: 0, from: null }]
-    const edge = (a: [number, number], b: [number, number]) => (fairways.course([a, b]).beside / grid.cellM) * FAIRWAY_TURNS.edge
+    const edge = (a: [number, number], b: [number, number]) => (course(a, b).beside / grid.cellM) * FAIRWAY_TURNS.edge
     /** A sharp turn at `b` is dearer than a gentle one. */
     const turn = (a: [number, number] | undefined, b: [number, number], c: [number, number]) => {
       if (!a) return 0
@@ -523,34 +532,57 @@ export class Drawing {
   #legCost(a: [number, number], b: [number, number], costs: Costs, most: number): { cost: number; doubtful: number } | null {
     const router = this.#router
     const between = this.#between()
-    const { length, parts, cellAt } = legOver(router.grid, a, b)
+    const { grid, channel } = router
+    const { width } = grid
+    const p = grid.positionOf(a[0], a[1])
+    const q = grid.positionOf(b[0], b[1])
+    const dx = q.x - p.x
+    const dy = q.y - p.y
+    // as `legOver`: asked millions of times
+    const length = Math.hypot(dx, dy)
+    const parts = Math.max(1, Math.ceil(length * 3))
     if (length * LEAST_COST > most) return null
     const [west, east] = a[0] < b[0] ? [a[0], b[0]] : [b[0], a[0]]
     const [south, north] = a[1] < b[1] ? [a[1], b[1]] : [b[1], a[1]]
+    // known already for nearly all
+    const known = router.knownBy(costs)
+    const costAt = (i: number) => {
+      const c = known === null ? -1 : known[i]!
+      return c < 0 ? router.costThen(i, costs) : c
+    }
     // most are closed or too dear, which a few places along them tell, were the rest as cheap as can be
     if (parts > 2 * GLANCE) {
       let least = length * LEAST_COST
       for (let k = GLANCE >> 1; k <= parts; k += GLANCE) {
-        const c = router.costThen(cellAt(k), costs)
+        const c = costAt(Math.floor(p.y + (dy * k) / parts) * width + Math.floor(p.x + (dx * k) / parts))
         if (!c) return null
         least += ((c - LEAST_COST) * length) / (parts + 1)
       }
       if (least * (1 - 1e-9) > most) return null
     }
+    // else most are dearer in the end, which the cheapest water near every few cells of them tells
+    if (most < Infinity && parts > 2 * STRETCH && known !== null) {
+      const each = length / (parts + 1)
+      let least = 0
+      for (let k = 0; k <= parts; k += STRETCH) {
+        const middle = Math.min(parts, k + STRETCH / 2)
+        least += router.leastNear(p.x + (dx * middle) / parts, p.y + (dy * middle) / parts) * Math.min(STRETCH, parts + 1 - k) * each
+        if ((least + Math.max(0, parts + 1 - k - STRETCH) * each * LEAST_COST) * (1 - 1e-9) > most) return null
+      }
+    }
     /** The channels this line may lie in, looked for once needed. */
     let here: Leg[] | null = null
-    const [p, q] = [router.grid.positionOf(...a), router.grid.positionOf(...b)]
     let sum = 0
     let doubtful = 0
     for (let k = 0; k <= parts; k++) {
-      const i = cellAt(k)
-      const c = router.costThen(i, costs)
+      const i = Math.floor(p.y + (dy * k) / parts) * width + Math.floor(p.x + (dx * k) / parts)
+      const c = costAt(i)
       if (!c) return null
-      sum += ((c + router.courseCost(i, q.x - p.x, q.y - p.y)) * length) / (parts + 1)
+      sum += ((c + router.courseCost(i, dx, dy)) * length) / (parts + 1)
       // even if the rest cost as little as any water
       if (sum + ((parts - k) * length * LEAST_COST) / (parts + 1) > most) return null
       if (!router.needsChannel(i)) continue
-      if (!router.channel[i]) {
+      if (!channel[i]) {
         doubtful += length / (parts + 1)
         continue
       }
