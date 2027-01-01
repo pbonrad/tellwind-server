@@ -1,9 +1,11 @@
 import { availableParallelism, totalmem } from 'node:os'
 import { Worker } from 'node:worker_threads'
 import type { DepthSamples } from '../seascape/along.ts'
-import { areaAround } from './grid.ts'
+import { distances } from '../geo/line.ts'
+import { areaAround, MAX_CELLS } from './grid.ts'
 import { longRoute, type Progress } from './long.ts'
 import type { Plan } from './rough.ts'
+import { ROUGH } from './rules.ts'
 import type { Blocker, Detour, SuggestedRoute, Suggestion } from './suggest.ts'
 
 /** What to look for: from, to ([lon, lat]), and the boat's draft, height above water and beam (m; null: not known) and planning speed (m/s). */
@@ -41,6 +43,8 @@ export interface SuggesterOptions {
   mostCells?: number
   /** Each task is ended after this long (default 60 s); the tiles fetched so far are kept, so the next one gets further. */
   limitMs?: number
+  /** One search of a whole passage, before it is tried in parts (default: `limitMs`; tests). */
+  wholeMs?: number
   /** One nobody has asked for since this long (default 15 s) is dropped. */
   forgottenMs?: number
 }
@@ -80,6 +84,23 @@ interface Waiting {
   settle: { resolve: (found: never) => void; reject: (err: Error) => void }
   /** While it runs. */
   stop?: (why: Error) => void
+}
+
+/** A thread ended at its limit. */
+class TookTooLong extends Error {
+  constructor() {
+    super('took too long')
+  }
+}
+
+/** One search is the better way to work it out. */
+class NotInParts extends Error {}
+
+/** Whether a whole search would hardly say anything else: no lock, bridge, shallow water or prohibited area to find a way round (Helgoland's harbour lies in one: no reason). */
+function settled(found: Suggestion): boolean {
+  if (found.status !== 'ok') return false
+  const { passed, forced } = found.routes[0]!
+  return !forced && !passed?.locks.length && !passed?.bridges.length && !passed?.closedLocks.length
 }
 
 const MOST_WAITING = 5
@@ -170,19 +191,60 @@ export class Suggester {
 
   async #work(entry: Entry): Promise<SuggestedRoutes> {
     const { job } = entry
-    const long = !areaAround(job.from, job.to, this.#opts.mostCells)
-    const { found, samples } = long
-      ? await this.#long(entry)
-      : await this.#thread(entry, { kind: 'search', from: job.from, to: job.to, depths: true }, false, (line) => (entry.progress = { step: 'search', done: 0, of: 1, place: null, line }))
+    const most = this.#opts.mostCells ?? MAX_CELLS
+    const fits = (share: number) => areaAround(job.from, job.to, most * share) !== null
+    const { found, samples } = !fits(1) ? await this.#long(entry) : fits(ROUGH.whole) ? await this.#whole(entry) : await this.#large(entry)
     const none: SuggestedRoutes = { status: found.status, routes: [], moved: [0, 0], detour: null, blockers: ('blockers' in found && found.blockers) || [] }
     if (!('routes' in found)) return none
     return { ...none, routes: found.routes.map((r, k) => ({ ...r, samples: samples[k]! })), moved: found.moved, detour: found.detour ?? null }
   }
 
-  async #long(entry: Entry): Promise<TaskResults['search']> {
+  /** One search would do, but takes long over so much water: in parts first (owner, 2027-01-01), as a whole where those do not settle it. */
+  async #large(entry: Entry): Promise<TaskResults['search']> {
+    let inParts: TaskResults['search'] | null = null
+    try {
+      inParts = await this.#long(entry, ROUGH.direct)
+    } catch (err) {
+      if (!(err instanceof NotInParts || err instanceof TookTooLong)) throw err
+    }
+    if (inParts && settled(inParts.found)) return inParts
+    try {
+      return await this.#search(entry)
+    } catch (err) {
+      if (err instanceof TookTooLong && inParts && 'routes' in inParts.found) return inParts
+      throw err
+    }
+  }
+
+  /** One search; one that takes too long is tried in parts, which are much quicker. */
+  async #whole(entry: Entry): Promise<TaskResults['search']> {
+    try {
+      return await this.#search(entry)
+    } catch (err) {
+      if (!(err instanceof TookTooLong)) throw err
+      const inParts = await this.#long(entry, Infinity).catch((e: unknown) => {
+        throw e instanceof NotInParts ? err : e
+      })
+      // they are not too far apart: it only took too long
+      if (inParts.found.status === 'too_far') throw err
+      return inParts
+    }
+  }
+
+  #search(entry: Entry): Promise<TaskResults['search']> {
+    const { from, to } = entry.job
+    return this.#thread(entry, { kind: 'search', from, to, depths: true }, false, (line) => (entry.progress = { step: 'search', done: 0, of: 1, place: null, line }))
+  }
+
+  /** In parts. `direct`: one search would do, so only where there is somewhere to split it and the rough way is at most so many times the distance, else `NotInParts`. */
+  async #long(entry: Entry, direct?: number): Promise<TaskResults['search']> {
     const { job } = entry
     const found = await longRoute(job.from, job.to, {
-      plan: () => this.#thread(entry, { kind: 'plan' }, true),
+      plan: async () => {
+        const plan = await this.#thread(entry, { kind: 'plan' }, true)
+        if (direct !== undefined && (!plan?.spots.length || distances(plan.line).at(-1)! > direct * distances([job.from, job.to])[1]!)) throw new NotInParts()
+        return plan
+      },
       search: (from, to) => this.#part(entry, from, to),
       progress: (now) => (entry.progress = now),
     })
@@ -238,7 +300,8 @@ export class Suggester {
     }
     waiting.stop = stop
     this.#running.add(waiting)
-    const limit = setTimeout(() => stop(new Error('took too long')), this.#opts.limitMs ?? 60_000)
+    const { limitMs = 60_000, wholeMs = limitMs } = this.#opts
+    const limit = setTimeout(() => stop(new TookTooLong()), task.kind === 'search' && !waiting.part ? wholeMs : limitMs)
     // under `node --watch` Node sends messages of its own from the thread (the files it loads)
     thread.on('message', (message: { found?: unknown; line?: [number, number][] }) => {
       if ('found' in message) end(() => settle.resolve(message.found as never))

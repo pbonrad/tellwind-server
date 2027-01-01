@@ -39,6 +39,8 @@ export interface SuggestedRoute {
   clearOfRocks: number | null
   /** It goes through an area with entry prohibited: there was no way else. */
   prohibited: boolean
+  /** Through one the places asked for do not lie in themselves, as the last resort: another search may know a way round. */
+  forced?: boolean
   /** Canals, locks and bridges on it; null: they could not be looked up. */
   passed: Passed | null
 }
@@ -244,6 +246,7 @@ export function together(routes: SuggestedRoute[]): SuggestedRoute {
     length: routes.reduce((sum, r) => sum + r.length, 0),
     clearOfRocks: clear.length < routes.length ? null : Math.min(...clear),
     prohibited: routes.some((r) => r.prohibited),
+    forced: routes.some((r) => r.forced),
     passed:
       passed.length < routes.length
         ? null
@@ -327,12 +330,14 @@ class Search {
         }
         const needed = drawing.needed(line, onNet)
         this.#found = true
+        const prohibited = obstacles.closed.size > 0 && enters(grid, line, (i) => obstacles.closed.has(i))
         return {
           kind,
           line: needed,
           length: distances(needed).at(-1)!,
           clearOfRocks: obstacles.failed || !this.#opts.seamap ? null : radius,
-          prohibited: obstacles.closed.size > 0 && enters(grid, line, (i) => obstacles.closed.has(i)),
+          prohibited,
+          forced: prohibited && through,
           passed: this.#canals?.passed(onNet, lines) ?? null,
         }
       }

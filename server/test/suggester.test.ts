@@ -172,6 +172,12 @@ describe('suggested routes: API and thread (0.33)', () => {
     expect(found.routes[0]!.coordinates.at(-1)).toEqual(SOUTH)
   })
 
+  it('one search that takes too long and cannot be split fails (in parts: suggester-parts.test.ts)', async () => {
+    const { suggester } = await start({ wholeMs: 1 })
+    const job = { from: KORNWERDERZAND, to: SOUTH, draft: 1.9, airHeight: null, beam: null, speed: 2.5 }
+    await expect(done(suggester, job)).rejects.toThrow('took too long')
+  })
+
   it('so many at a time as the machine has room for, or as asked', () => {
     const GB = 1024 ** 3
     expect([searchesAtOnce(8, 16 * GB), searchesAtOnce(8, 4 * GB), searchesAtOnce(2, 16 * GB), searchesAtOnce(1, GB)]).toEqual([3, 2, 1, 1])

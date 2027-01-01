@@ -315,6 +315,8 @@ export const DIRECTIONS = 16
  * of the way at most so many `corners` are looked at to straighten it. A part's area is at most this share (`area`) of the search's limit: smaller ones are faster by more than there are more of them. None is shorter than `part` (m), and the rough way
  * stays `inside` the 10 nm the search sees around its ends (m); of different lengths they cost more (`uneven`). Spots are looked at every `step` (m); one lies at least `least` (m) from land and from water under `deep` (cm), beyond `clear` more is no better, `lane` (m)
  * from ships' lanes along the way, `marks` (m) from marks and structures. Across a split the way is worked out again from up to `seam` (m) on each side, less than `half` of the part, and taken unless it is more than `spared` (m) longer; a bridge is on a line within `passes` (m).
+ * One search would do, but over more than this share of its limit (`whole`) it takes up to a minute, parts a third of that (Helgoland to Esbjerg, IJmuiden to Lowestoft; owner, 2027-01-01): parts first where the rough way is at most `direct` times the distance.
+ * Among islands it is not (Nynäshamn to Sandhamn 1.2, the open sea at most 1.06), and canals have none.
  */
 export const ROUGH = {
   longest: 740_800, cells: 12_000_000, margin: 74_080, share: 0.35, moved: 14_816,
@@ -322,4 +324,5 @@ export const ROUGH = {
   area: 0.4, part: 9260, inside: 14_816, uneven: 0.5,
   step: 926, least: 1852, clear: 9260, deep: 1000, lane: 1852, marks: 926,
   seam: 22_224, half: 0.45, spared: 50, passes: 200,
+  whole: 0.5, direct: 1.1,
 } as const
