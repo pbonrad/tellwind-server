@@ -111,4 +111,10 @@ describe('destination', () => {
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(calls.find((c) => c.method === 'PUT')).toEqual({ method: 'PUT', body: { routeId: '1', reverse: false } })
   })
+
+  it('moored with no route near: the map is the way on', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ destinations: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    wrap(<DestinationPicker boatId="1" hasDestination={false} onClose={() => {}} />)
+    expect(await screen.findByRole('link', { name: 'Pick on the map' })).toHaveAttribute('href', '/boats/1/sail')
+  })
 })

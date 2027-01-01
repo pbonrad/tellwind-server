@@ -5,7 +5,6 @@ import { boatName } from '../app/boats.ts'
 import { usePageTitle } from '../app/title.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
-import { PinIcon } from '../components/PinIcon.tsx'
 import { shortEndName } from '../dashboard/values.ts'
 import { formatEta, formatEtaAbout } from '../format/eta.ts'
 import { formatDistance } from '../format/units.ts'
@@ -13,7 +12,7 @@ import { t } from '../i18n/index.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { distanceBetween } from '../map/geometry.ts'
 import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
-import { ChoiceList } from './Destination.tsx'
+import { ChoiceList, PickOnMap, sailHref } from './Destination.tsx'
 import { lengthOf } from './editLine.ts'
 import { LevelBadge } from '../weather/WeatherOverview.tsx'
 import { destinationLevel } from './DestinationWeather.tsx'
@@ -21,9 +20,6 @@ import { useDestinationWeather, useDrawnLevel, usePlaces, useRemoveDestination, 
 import { EditorBars, EditorPanel, LeaveGuard, MapWorking, useRouteEditor, type RouteEditor } from './RouteEditor.tsx'
 
 type Point = Pick<Position, 'latitude' | 'longitude'>
-
-/** Comparing the way to a place with the one sailed now; without one it is picked on the map there. */
-export const sailHref = (boatId: string, to?: Point) => `/boats/${encodeURIComponent(boatId)}/sail${to ? `?to=${to.latitude.toFixed(6)},${to.longitude.toFixed(6)}` : ''}`
 
 /** The home harbour has no name of its own where no route ends there. */
 const named = (p: KnownPlace): KnownPlace => (p.place || !p.home ? p : { ...p, place: { name: t('track.homeHarbour'), country: '' } })
@@ -46,12 +42,7 @@ export function PlacePicker({ boatId, hasDestination, onClose }: { boatId: strin
     if (place.current) onClose()
     else void navigate(sailHref(boatId, place.position))
   }
-  const pick = (
-    <Link className="button-secondary destination-pick" to={sailHref(boatId)}>
-      <PinIcon kind="destination" size={18} />
-      {t('destination.pickOnMap')}
-    </Link>
-  )
+  const pick = <PickOnMap boatId={boatId} />
   return (
     <Dialog
       title={t('destination.choose')}
@@ -95,7 +86,8 @@ export function PlacePicker({ boatId, hasDestination, onClose }: { boatId: strin
 
 /**
  * `/boats/:id/sail?to=lat,lon`: the way from the boat to another place beside the one sailed now, and one button that changes the destination. A saved
- * route that leads there is taken as it is, else one is suggested, else drawn by hand.
+ * route that leads there is taken as it is, else one is suggested, else drawn by hand. Moored it is the next destination (owner, 2027-01-01): no arrival or
+ * level, as nobody leaves now, and the route made for it is an ordinary one.
  */
 export function SailToPage() {
   const boat = useOutletContext<BoatWithStatus>()
@@ -103,13 +95,13 @@ export function SailToPage() {
   const places = usePlaces(boat.id)
   const [params] = useSearchParams()
   const to = params.get('to')
-  usePageTitle(t('destination.change'), boatName(boat))
+  usePageTitle(t(underway.data?.moored ? 'destination.next' : 'destination.change'), boatName(boat))
   const failed = [underway, places].find((q) => showError(q))
   if (failed) return <ErrorMessage error={failed.error} onRetry={() => void failed.refetch()} />
   if (!underway.data || !places.data) return <Loading />
-  const { position, destination } = underway.data
+  const { position, destination, moored } = underway.data
   if (!position) return <p>{t('destination.problem.no_position')}</p>
-  return <Sail key={to} boat={boat} position={position} destination={destination} known={places.data} to={parse(to)} />
+  return <Sail key={to} boat={boat} position={position} destination={destination} moored={moored} known={places.data} to={parse(to)} />
 }
 
 function parse(to: string | null): Point | null {
@@ -117,7 +109,7 @@ function parse(to: string | null): Point | null {
   return to && Number.isFinite(latitude) && Number.isFinite(longitude) && Math.abs(latitude!) <= 90 && Math.abs(longitude!) <= 180 ? { latitude: latitude!, longitude: longitude! } : null
 }
 
-function Sail({ boat, position, destination, known, to }: { boat: BoatWithStatus; position: Position & { ts: string }; destination: Destination | null; known: { places: KnownPlace[]; speed: number; ownSpeed: boolean }; to: Point | null }) {
+function Sail({ boat, position, destination, moored, known, to }: { boat: BoatWithStatus; position: Position & { ts: string }; destination: Destination | null; moored: boolean; known: { places: KnownPlace[]; speed: number; ownSpeed: boolean }; to: Point | null }) {
   const navigate = useNavigate()
   const dashboard = `/boats/${encodeURIComponent(boat.id)}`
   // the boat sails on and is asked about again; what is drawn began here. The server starts the route where the boat is in the end
@@ -138,7 +130,7 @@ function Sail({ boat, position, destination, known, to }: { boat: BoatWithStatus
       save: (line, unchanged) => {
         sailTo.reset()
         set.reset()
-        return unchanged && route ? set.mutateAsync({ routeId: route.routeId, reverse: route.reverse }) : sailTo.mutateAsync(line)
+        return unchanged && route ? set.mutateAsync({ routeId: route.routeId, reverse: route.reverse }) : sailTo.mutateAsync({ ...line, keep: moored })
       },
     },
   })
@@ -150,7 +142,7 @@ function Sail({ boat, position, destination, known, to }: { boat: BoatWithStatus
   const sail = {
     label: name ? t('destination.sailTo', { place: name }) : t('sail.here'),
     overLand,
-    compare: <Compare boatId={boat.id} editor={editor} overLand={overLand} name={name} destination={destination} from={from} speed={known.speed} ownSpeed={known.ownSpeed} />,
+    compare: <Compare boatId={boat.id} editor={editor} overLand={overLand} moored={moored} name={name} destination={destination} from={from} speed={known.speed} ownSpeed={known.ownSpeed} />,
   }
   return (
     <div className="dash track-page route-page">
@@ -160,7 +152,7 @@ function Sail({ boat, position, destination, known, to }: { boat: BoatWithStatus
             <Icon name="back" size={16} />
             {t('nav.dashboard')}
           </Link>
-          <h1>{t(destination ? 'destination.change' : 'destination.set')}</h1>
+          <h1>{t(moored ? (destination ? 'destination.next' : 'destination.setNext') : destination ? 'destination.change' : 'destination.set')}</h1>
         </div>
       </header>
       <div className="dash-map">
@@ -190,12 +182,12 @@ function endOf({ drawing: { points }, way }: RouteEditor, places: KnownPlace[]):
   return place ? shortEndName(named(place)) : (harbour?.name ?? null)
 }
 
-/** Distance, arrival and how demanding it is, there and to the destination now (neither over land: nobody sails that, sailor and UX review 2027-01-01): both at the speed of the dashboard's ETA and with the locks and bridges on the way. */
-function Compare({ boatId, editor, overLand, name, destination: d, from, speed, ownSpeed }: { boatId: string; editor: RouteEditor; overLand: boolean; name: string | null; destination: Destination | null; from: { ts: string }; speed: number; ownSpeed: boolean }) {
+/** Distance, arrival and how demanding it is, there and to the destination now (neither over land: nobody sails that, sailor and UX review 2027-01-01; nor moored: only the distance): both at the speed of the dashboard's ETA and with the locks and bridges on the way. */
+function Compare({ boatId, editor, overLand, moored, name, destination: d, from, speed, ownSpeed }: { boatId: string; editor: RouteEditor; overLand: boolean; moored: boolean; name: string | null; destination: Destination | null; from: { ts: string }; speed: number; ownSpeed: boolean }) {
   const { points } = editor.drawing
   // nothing of the straight line while the way is being worked out
   const distance = editor.complete ? lengthOf(points) : null
-  const arrive = distance !== null && editor.way.settled && !overLand ? new Date(Date.parse(from.ts) + (distance / speed + (editor.way.way?.stopSeconds ?? 0)) * 1000) : null
+  const arrive = distance !== null && editor.way.settled && !overLand && !moored ? new Date(Date.parse(from.ts) + (distance / speed + (editor.way.way?.stopSeconds ?? 0)) * 1000) : null
   const level = useDrawnLevel(boatId, arrive ? points : null)
   const now = new Date()
   const row = (label: string, far: number | null, eta: string | null, rated: ReactNode) => (
@@ -215,7 +207,7 @@ function Compare({ boatId, editor, overLand, name, destination: d, from, speed, 
     <table role="table" className="sail-compare" aria-label={t('sail.compare')}>
       <tbody>
         {row(name ?? t('sail.new'), distance, arrive && (ownSpeed ? formatEta : formatEtaAbout)(arrive, now), overLand ? t(points.length > 2 ? 'way.land' : 'sail.overLand') : <LevelBadge level={level ?? null} />)}
-        {d ? row(t('sail.now', { place: shortEndName(d) }), d.distance, d.eta ? formatEta(d.eta, now) : null, <LevelNow boatId={boatId} destination={d} />) : null}
+        {d ? row(t('sail.now', { place: shortEndName(d) }), d.distance, d.eta && !moored ? formatEta(d.eta, now) : null, moored ? null : <LevelNow boatId={boatId} destination={d} />) : null}
       </tbody>
     </table>
   )

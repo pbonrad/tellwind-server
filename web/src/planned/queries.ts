@@ -380,7 +380,7 @@ export function useUnderway(boatId: string) {
   return useQuery({
     queryKey: dashboardKey(boatId),
     queryFn: ({ signal }) => api('getDashboard', { params: { boatId }, signal }),
-    select: (d) => ({ position: d.latest?.position ?? null, destination: d.destination }),
+    select: (d) => ({ position: d.latest?.position ?? null, destination: d.destination, moored: !!d.mooring }),
     refetchInterval: 30_000,
   })
 }

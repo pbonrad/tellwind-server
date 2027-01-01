@@ -654,7 +654,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Another destination under way (owner, 2027-01-01, on pictures): "Where to?" is one list of the places the boat knows, each once, the current one first, then the nearest, without distances or routes
   (a saved route hardly ever leads on from where one changes one's mind), or any spot on the map. Then always a comparison of distance and arrival with the destination now; one button changes it.
   The route made for it is temporary: gone after arriving or another change, unless kept, and in no list until then. A running course on the instruments is never changed by it, the dashboard says where it still leads.
-  Moored the list stays as it was. The trip's plan is not touched. The comparison also shows how demanding each way is.
+  Moored the list stays as it was, with "Pick on the map" and "Sail here" too (owner, later the same day): there the comparison shows the distance only, as nobody leaves now, and the route is saved as an ordinary one. The trip's plan is not touched. The comparison also shows how demanding each way is.
   "Now bound for …" is a notification of its own, for visitors too: after two minutes, only for another place, and in one message with the outlook for who gets both.
 - Notifications with switches instead of eleven boxes (owner, 2027-01-01: "I am not convinced that we need to toggle every single notification on/off"): visitors turn them on or off, owner and crew have *Passages* and *Boat and
   warnings*, the server channels too. Existing choices: a switch is on where one of its kinds was. A later kind joins one of them, which replaces "off until chosen" (2026-12-18). One that annoys is made better or removed, not given a box.

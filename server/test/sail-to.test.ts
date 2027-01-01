@@ -122,6 +122,25 @@ describe('another destination under way', () => {
     expect(((await req('/destinations')).body as any).destinations.filter((d: any) => d.routeId === routeId)).toMatchObject([{ reverse: false, current: true }])
   })
 
+  it('kept (planned while moored) it is an ordinary route, also when it was temporary before', async () => {
+    const own = await startServer(pool) // the requests a minute are counted for each server
+    try {
+      await store(recent(20, 0, 0), recent(15, 0, 0), recent(10, 0, 0), recent(5, 0, 0))
+      const go = async (keep: boolean, ...coordinates: number[][]) =>
+        ((await call(own.url, '/api/v1/boats/{boatId}/destination', { cookie, params: { boatId }, method: 'POST', body: { coordinates, keep } })).body as any).routeId as string
+      const made = await go(true, at(0), at(8, 6))
+      expect(await destination()).toMatchObject({ routeId: made, reverse: false })
+      expect(await listed()).toEqual([made])
+      const other = await go(false, at(0), at(9, -6))
+      await work()
+      expect(await listed()).toEqual([made])
+      expect(await go(true, at(0), at(9, -6))).toBe(other)
+      expect((await stored()).every((r) => !r.temporary)).toBe(true)
+    } finally {
+      await own.app.close()
+    }
+  })
+
   it('refused: nothing is saved, and the destination stays', async () => {
     expect((await to(at(4), at(8))).status).toBe(409) // no position
     await sailed()

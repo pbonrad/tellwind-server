@@ -659,10 +659,10 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   const sailToLimit = new RateLimiter(SAIL_TO_PER_MINUTE)
   app.post('/api/v1/boats/:boatId/destination', { ...auth, bodyLimit: LINE_BYTES }, async (req, reply) => {
     const boat = await boatFor(req)
-    const { coordinates, through } = validBody<{ coordinates: number[][]; through?: number[][] }>(validateSailTo, req.body)
+    const { coordinates, through, keep } = validBody<{ coordinates: number[][]; through?: number[][]; keep?: boolean }>(validateSailTo, req.body)
     const wait = sailToLimit.hit(currentUser(req).id)
     if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
-    const id = await sailTo(pool, boat.id, lineOf(coordinates), { geocoder, through, isClear: (line) => isClear(boat, line) })
+    const id = await sailTo(pool, boat.id, lineOf(coordinates), { geocoder, through, keep, isClear: (line) => isClear(boat, line) })
     req.log.info({ boatId: boat.id, route: id }, 'destination changed to a new route')
     opts.onWorkDue(boat.id)
     opts.onChanged(boat.id)

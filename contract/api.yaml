@@ -2053,8 +2053,8 @@ paths:
     post:
       operationId: sailTo
       description: |
-        Another destination under way (owner and crew): saves a line from the boat as a route and makes its end the destination, both or
-        neither. The route is temporary: not in the list of routes, and deleted once it is no destination any more and the boat's
+        A destination no route leads to yet (owner and crew): saves a line from the boat as a route and makes its end the destination, both or
+        neither. Unless `keep` is set the route is temporary: not in the list of routes, and deleted once it is no destination any more and the boat's
         instruments don't follow it, unless it is kept (`updateRoute`, a change of its line, a trip). A line that is stored already is used as
         it is. When the boat has sailed on by more than 0.2 nm meanwhile, the route starts where it is now, if nothing is known to
         lie between there and the line.
@@ -5008,6 +5008,7 @@ components:
       properties:
         coordinates: { $ref: '#/components/schemas/RouteCoordinates' }
         through: { $ref: '#/components/schemas/RouteThrough' }
+        keep: { type: boolean, default: false, description: 'An ordinary route that stays in the list of routes: planned while moored.' }
 
     KnownPlace:
       type: object

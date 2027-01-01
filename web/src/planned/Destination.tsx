@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { Destination, DestinationProposal, SharedDestination } from '../api/schema.gen.ts'
+import type { Destination, DestinationProposal, Position, SharedDestination } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
@@ -181,6 +181,19 @@ function matches(p: NamedEnd, q: string): boolean {
   return q.toLocaleLowerCase().trim().split(/\s+/).every((word) => text.includes(word))
 }
 
+/** Comparing the way to a place with the one sailed now; without one it is picked on the map there. */
+export const sailHref = (boatId: string, to?: Pick<Position, 'latitude' | 'longitude'>) => `/boats/${encodeURIComponent(boatId)}/sail${to ? `?to=${to.latitude.toFixed(6)},${to.longitude.toFixed(6)}` : ''}`
+
+/** In "Where to?", also where no route leads anywhere from here. */
+export function PickOnMap({ boatId }: { boatId: string }) {
+  return (
+    <Link className="button-secondary destination-pick" to={sailHref(boatId)}>
+      <PinIcon kind="destination" size={18} />
+      {t('destination.pickOnMap')}
+    </Link>
+  )
+}
+
 /** One place to choose. */
 export interface Choice {
   key: string
@@ -255,7 +268,7 @@ export function ChoiceList({ label, choices, notFound, onChoose, children }: { l
 
 /**
  * Chooses the destination: typing filters the ends of the routes that can be taken from here; a click, or
- * the arrow keys and Enter, sets it. `hasDestination` adds "Remove destination".
+ * the arrow keys and Enter, sets it. Anywhere else is picked on the map (owner, 2027-01-01). `hasDestination` adds "Remove destination".
  */
 export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId: string; hasDestination: boolean; onClose: () => void }) {
   const proposals = useDestinations(boatId)
@@ -292,9 +305,12 @@ export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId:
           {errorText(proposals.error)}
         </p>
       ) : proposals.data.length === 0 ? (
-        <p>
-          {t('destination.none')} <Link to={`/boats/${encodeURIComponent(boatId)}/routes`}>{t('destination.toRoutes')}</Link>
-        </p>
+        <>
+          <p>
+            {t('destination.none')} <Link to={`/boats/${encodeURIComponent(boatId)}/routes`}>{t('destination.toRoutes')}</Link>
+          </p>
+          <PickOnMap boatId={boatId} />
+        </>
       ) : (
         <ChoiceList
           label={t('destination.where')}
@@ -307,7 +323,9 @@ export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId:
             aside: formatDistance(p.distance),
             details: [p.nextLegOf ? t('destination.nextLegOf', { trip: p.nextLegOf }) : null, t('destination.from', { place: shortEndName(p.from) }), p.creator].filter(Boolean).join(' · '),
           }))}
-        />
+        >
+          <PickOnMap boatId={boatId} />
+        </ChoiceList>
       )}
       {error ? (
         <p className="form-error" role="alert">

@@ -19,8 +19,8 @@ import { homeFor } from '../map/PointWeather.tsx'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { useWayOpened, type WayMarkersOptions } from '../map/WayMarkers.tsx'
 import { CourseOnBoard } from '../planned/Course.tsx'
-import { DestinationPicker, DestinationSection, NextDestination, UnderwayDestination } from '../planned/Destination.tsx'
-import { PlacePicker, sailHref } from '../planned/SailTo.tsx'
+import { DestinationPicker, DestinationSection, NextDestination, UnderwayDestination, sailHref } from '../planned/Destination.tsx'
+import { PlacePicker } from '../planned/SailTo.tsx'
 import { AheadLevel, DestinationWeather, lineAhead } from '../planned/DestinationWeather.tsx'
 import { LeavingNowLevel, NextPassage } from '../planned/NextPassage.tsx'
 import { useCorrectRouteWay, useRoute } from '../planned/queries.ts'
@@ -166,7 +166,7 @@ export function DashboardPage() {
           </div>
         </>
       )}
-      {/* under way anywhere the boat knows (2027-01-01), moored one of the planned routes from here */}
+      {/* under way anywhere the boat knows (2027-01-01), moored one of the planned routes from here; both or a spot on the map */}
       {!picking ? null : d.mooring ? (
         <DestinationPicker boatId={boat.id} hasDestination={!!d.destination} onClose={() => setPicking(false)} />
       ) : (
@@ -655,7 +655,7 @@ function DashMap({ d, passageMap, ahead, tab, quiet }: { d: Dashboard; passageMa
         {...(d.mooring && !next ? { maxZoom: MOORING_ZOOM } : {})}
         // the way ahead: the overlay shows the moment pointed at, as on a route
         wind={{ boatId: d.boat.id, ...(aheadShown ? { hours: AHEAD_WIND_HOURS, at: passageMap.at ?? null } : {}) }}
-        pick={{ boatId: d.boat.id, from: position, ...homeFor(boat), ...(d.mooring || !position ? {} : { onSail: (to) => void navigate(sailHref(d.boat.id, to)) }) }}
+        pick={{ boatId: d.boat.id, from: position, ...homeFor(boat), ...(!position ? {} : { onSail: (to) => void navigate(sailHref(d.boat.id, to)) }) }}
         gauges={{ boatId: d.boat.id }}
         {...(d.mooring ? {} : passageMapProps(passageMap))}
         seamarks

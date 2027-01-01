@@ -195,6 +195,9 @@ export function fromBoatText(from: Position, point: Point): string | null {
   })
 }
 
+/** So near (m) the boat is there already: the server refuses it as a destination (`arrivalRadius`). */
+const THERE = 300
+
 /** The popup: where, the weather there now in a few values, "More". */
 export function PointSummary({
   boatId,
@@ -250,7 +253,7 @@ export function PointSummary({
         </>
       )}
       {/* one line: the owner's quiet home harbour link on the left (until one is set), Navily, the whole weather on the right */}
-      {onSail ? (
+      {onSail && !(from && distanceBetween(from.latitude, from.longitude, point.latitude, point.longitude) <= THERE) ? (
         <button type="button" className="button-primary button-small pick-sail" onClick={() => onSail(point)}>
           {t('sail.here')}
         </button>

@@ -1647,6 +1647,8 @@ export type DestinationInput = {
 export type SailTo = {
   coordinates: RouteCoordinates
   through?: RouteThrough
+  /** An ordinary route that stays in the list of routes: planned while moored. */
+  keep?: boolean
 }
 
 export type KnownPlace = {

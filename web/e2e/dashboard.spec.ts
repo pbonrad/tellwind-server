@@ -271,6 +271,31 @@ test('moored with a next destination (0.28): the next passage, and on to its rou
   await expect(page.getByRole('group', { name: 'Every departure hour, coloured by level' })).toBeVisible({ timeout: 15_000 })
 })
 
+test('moored: the next destination picked on the map is an ordinary route', async ({ page }) => {
+  await stubMapHosts(page)
+  const still = snapshots(30, new Date(Date.now() - 60_000), 0).map((r) => ({ ...r, values: { ...r.values, 'navigation.position': { latitude: 54.33, longitude: 10.15 } } }))
+  await upload(page, still)
+  await openDashboard(page)
+  await expect(page.getByText('Moored', { exact: true })).toBeVisible({ timeout: 15_000 })
+  const api = `/api/v1/boats/${/\/boats\/([^/?]+)/.exec(page.url())![1]!}`
+  await page.getByRole('button', { name: 'Set next destination' }).click({ timeout: 15_000 })
+  await page.getByRole('link', { name: 'Pick on the map' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set next destination')
+  const canvas = page.locator('.boat-map-canvas canvas')
+  await expect(canvas).toBeVisible()
+  await page.waitForTimeout(500) // the map's size and its first fit
+  const box = (await canvas.boundingBox())!
+  await canvas.click({ position: { x: box.width * 0.7, y: box.height * 0.3 } })
+  const compare = page.getByRole('table', { name: 'The new destination and the one now' })
+  await expect(compare).toContainText('nm')
+  await expect(compare).not.toContainText('ETA')
+  await page.getByRole('button', { name: /^Sail (to|here)/ }).click({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'Change destination' })).toBeVisible({ timeout: 15_000 })
+  const { destination: set } = (await (await page.request.get(`${api}/dashboard`)).json()) as { destination: { routeId: string } }
+  const { routes } = (await (await page.request.get(`${api}/routes`)).json()) as { routes: Array<{ id: string }> }
+  expect(routes.map((r) => r.id)).toContain(set.routeId)
+})
+
 test('"Mark as moored" switches to mooring mode; "Under way again" back', async ({ page }) => {
   await stubMapHosts(page)
   // under way for 20 minutes until a minute ago: detection still has the boat sailing

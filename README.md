@@ -892,7 +892,8 @@ Good to know:
 - **Navily:** the pop-ups of harbours and anchorages have *Open in Navily*, and that of a point picked on the map *Navily*: Navily's map there, in a new tab. Not on share pages.
 - **Destination:** always an end of one of your routes, in either direction. *Set destination*
   under "Under way" on the dashboard (or *Set next destination* while moored, for when you
-  leave) offers the routes that pass within 5 nm of the boat; type to narrow them down. A route's
+  leave) offers the routes that pass within 5 nm of the boat; type to narrow them down. For anywhere else,
+  *Pick on the map* there, or tap a spot on the dashboard's map and *Sail here*: while moored, the route made for it is saved with your others. A route's
   page has a pin among its buttons, which offers *Sail to …* for each end the boat can head for, and the import preview a
   checkbox *Sail to …* (off unless you tick it:
   Tellwind never makes a route the destination by itself). Under way the dashboard shows the

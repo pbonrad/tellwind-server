@@ -111,12 +111,12 @@ async function fromTheBoat(line: ParsedRoute['coordinates'], boat: LatLon, isCle
   return rest[0] && haversine(boat, { lat: rest[0][1]!, lon: rest[0][0]! }) <= LOOKED_AT && (await isClear([start, rest[0]])) ? [start, ...rest] : line
 }
 
-/** Saves the line as a temporary route and makes its end the destination, both or neither; 409 when it cannot be. Returns the route's id. */
+/** Saves the line as a route, temporary unless `keep` (planned while moored: owner, 2027-01-01), and makes its end the destination, both or neither; 409 when it cannot be. Returns the route's id. */
 export async function sailTo(
   pool: Pool,
   boatId: string,
   coordinates: ParsedRoute['coordinates'],
-  opts: { geocoder?: Geocoder | undefined; through?: number[][] | undefined; isClear: (line: number[][]) => Promise<boolean> },
+  opts: { geocoder?: Geocoder | undefined; through?: number[][] | undefined; keep?: boolean | undefined; isClear: (line: number[][]) => Promise<boolean> },
 ): Promise<string> {
   const w = await whereabouts(pool, boatId)
   if (!w) throw refused('no_position')
@@ -127,7 +127,7 @@ export async function sailTo(
   if (refusal) throw refused(refusal)
   const ends = await endsOfDrawn(pool, opts.geocoder, boatId, line)
   return withTrackLock(pool, boatId, async (client) => {
-    const { id } = await storeDrawn(client, boatId, line, ends, { through: opts.through, temporary: true })
+    const { id } = await storeDrawn(client, boatId, line, ends, { through: opts.through, temporary: !opts.keep })
     const problem = await setWithin(client, boatId, id, false, w)
     if (problem) throw refused(problem)
     return id

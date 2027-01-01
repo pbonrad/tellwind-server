@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KnownPlace } from '../src/api/schema.gen.ts'
 import { routes as appRoutes } from '../src/app/routes.tsx'
 import { createQueryClient } from '../src/app/session.ts'
+import { PointSummary } from '../src/map/PointWeather.tsx'
 import { PlacePicker } from '../src/planned/SailTo.tsx'
 import { NO_DETAILS } from './boat.ts'
 
@@ -36,6 +37,7 @@ let suggestRoutes: boolean
 let draft: number | null
 let position: object | null
 let destination: object | null
+let mooring: object | null
 let answer: { status: number; body: unknown }
 let suggestion: { status: number; body: unknown }
 let calls: Array<{ method: string; path: string; body: unknown }>
@@ -48,6 +50,7 @@ beforeEach(() => {
   land = []
   suggestRoutes = false
   draft = 1.5
+  mooring = null
   position = { latitude: 54.5, longitude: 10.2, ts: new Date().toISOString() }
   destination = { place: { name: 'Marstal', country: 'DK' }, position: { latitude: 54.9, longitude: 10.2 }, home: false, distance: 24 * NM, eta: new Date(Date.now() + 4 * 3600_000).toISOString(), line: line(54.5, 54.9), asOf: new Date().toISOString(), routeId: '4', reverse: false, along: 0, stops: [], speed: 3, closed: null, setAt: new Date().toISOString() }
   answer = { status: 201, body: { routeId: '9' } }
@@ -62,7 +65,7 @@ beforeEach(() => {
     if (path === '/api/v1/boats') return json(200, { boats: [{ id: '1', name: 'Blue Haven', signalkId: null, status: { state: 'sailing', lastSeenAt: null, lastRecordAt: null }, ...NO_DETAILS, details: { ...NO_DETAILS.details, draft } }] })
     if (path.endsWith('/destination/places')) return json(200, { places, speed: 3, ownSpeed })
     if (path.endsWith('/destination')) return method === 'POST' ? json(answer.status, answer.body) : json(204, null)
-    if (path.endsWith('/dashboard')) return json(200, { latest: position && { ts: new Date().toISOString(), position, values: {} }, destination })
+    if (path.endsWith('/dashboard')) return json(200, { latest: position && { ts: new Date().toISOString(), position, values: {} }, destination, mooring })
     if (path.endsWith('/routes/drawn/way')) return json(200, { status: 'ready', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0, stopSeconds: 0, land })
     if (path.endsWith('/routes/drawn/weather')) return level === null ? json(503, { error: 'unavailable', message: 'no' }) : json(200, { rating: rating(level) })
     if (path.endsWith('/destination/weather')) return json(200, { routeId: '4', reverse: false, rating: rating(2) })
@@ -174,7 +177,7 @@ describe('comparing another destination', () => {
     expect(router.state.location.pathname).toBe('/boats/1/sail')
     await userEvent.click(screen.getByRole('button', { name: 'Sail to Kiel' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/boats/1'))
-    expect(sent('POST')[0]!.body).toMatchObject({ coordinates: [[10.2, 54.5], [10.25, 54.4], [10.2, 54.3]] })
+    expect(sent('POST')[0]!.body).toMatchObject({ keep: false, coordinates: [[10.2, 54.5], [10.25, 54.4], [10.2, 54.3]] })
   })
 
   it('no route leads there: the way is looked for first, and the button waits for it', async () => {
@@ -245,6 +248,19 @@ describe('comparing another destination', () => {
     expect(map.props!.edit!.points).toEqual([[10.2, 54.5], [10.5, 54.8]])
   })
 
+  it('moored: the next destination, by distance alone, and its route is an ordinary one', async () => {
+    mooring = {}
+    const router = open('?to=55.1,10.2')
+    const rows = within(await compared()).getAllByRole('row')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Next destination')
+    await waitFor(() => expect(rows[0]).toHaveTextContent(/^Faaborg36\.0 nm$/))
+    expect(rows[1]).toHaveTextContent(/^Now: Marstal24\.0 nm$/)
+    await userEvent.click(screen.getByRole('button', { name: 'Sail to Faaborg' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/boats/1'))
+    expect(sent('POST')[0]!.body).toMatchObject({ keep: true })
+    expect(calls.some((c) => c.path.endsWith('/weather'))).toBe(false)
+  })
+
   it('refused: says why and stays', async () => {
     answer = { status: 409, body: { error: 'conflict', message: 'The boat is there.' } }
     const router = open('?to=55.1,10.2')
@@ -258,5 +274,21 @@ describe('comparing another destination', () => {
     position = null
     open('?to=55.1,10.2')
     expect(await screen.findByText('The boat has not reported its position yet.')).toBeInTheDocument()
+  })
+})
+
+describe('"Sail here" on the map', () => {
+  it('not for where the boat lies', () => {
+    const show = (latitude: number) => {
+      cleanup()
+      render(
+        <QueryClientProvider client={createQueryClient()}>
+          <PointSummary boatId="1" point={{ latitude, longitude: 10.2 }} from={{ latitude: 54.5, longitude: 10.2 }} onSail={() => {}} onMore={() => {}} onClose={() => {}} />
+        </QueryClientProvider>,
+      )
+      return screen.queryByRole('button', { name: 'Sail here' })
+    }
+    expect(show(54.501)).toBeNull()
+    expect(show(54.51)).not.toBeNull()
   })
 })

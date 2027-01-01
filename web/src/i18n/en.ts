@@ -1371,7 +1371,7 @@ export const en = {
   'destination.remove': 'Remove destination',
   'destination.none': 'None of your planned routes passes near the boat.',
   'destination.toRoutes': 'Import one in Routes',
-  'destination.notFound': 'No route from here leads there.',
+  'destination.notFound': 'No route from here leads there. Pick it on the map.',
   'destination.routeNotNear': 'It can be the destination once the boat is near it.',
   'destination.problem.several_routes': 'The file has several routes.',
   'destination.problem.no_position': 'The boat has not reported its position yet.',
