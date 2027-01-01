@@ -277,7 +277,7 @@ export class Steps {
     return fine ? other : found
   }
 
-  /** The same route by way of the safe water marks near its ends (`SAFE_WATER`). */
+  /** The same route by way of the safe water marks near its ends (`SAFE_WATER`). The last step, not `tidied` again: in the middle of their fairways the lines past a mark were no better (owner, 2027-01-01: Harwich to Titchmarsh, Zeeland). */
   async pastSafeWater(found: SuggestedRoute): Promise<SuggestedRoute> {
     const { grid } = this.#search.router
     const { off, within, least, longer, beside } = SAFE_WATER

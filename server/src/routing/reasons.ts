@@ -32,15 +32,14 @@ export const WHY = {
 } as const
 const ALL = 1 << 15
 
-/** The reasons from the one that counts first to the last; but for `edge` (`countsOf`). */
-const RANKED = ['dangerSide', 'acrossRow', 'behindMark', 'restricted', 'structure', 'shoal', 'edge', 'inRow', 'closeToMark', 'besideWall', 'bar', 'nearBar', 'inFairway', 'openFairway', 'behindBank'] as const satisfies (keyof typeof WHY)[]
-
 /**
- * Which of a cell's reasons counts: one alone, they are not added up. An edge comes after restricted water, but before a row of marks, which itself comes before restricted water: that is no ranking,
- * only how it has been so far. And the dangerous side of a cardinal mark comes before a row though it costs less, which leaves a gap in the row (2027-01-01: both found while the reasons were taken apart, not changed yet).
+ * The reasons from the one that counts first to the last. What a step asks a line to keep off comes before what the map shows there, or the row of marks it is to go round has a gap beside a cardinal mark (until 2027-01-01);
+ * a fairway's edge, much less dear, after restricted water.
  */
+const RANKED = ['acrossRow', 'behindMark', 'dangerSide', 'restricted', 'structure', 'shoal', 'edge', 'inRow', 'closeToMark', 'besideWall', 'bar', 'nearBar', 'inFairway', 'openFairway', 'behindBank'] as const satisfies (keyof typeof WHY)[]
+
+/** Which of a cell's reasons counts: the first by `RANKED` alone, they are not added up. */
 export function countsOf(reasons: number): keyof typeof WHY | null {
-  if (!(reasons & WHY.dangerSide) && reasons & WHY.edge && reasons & (WHY.acrossRow | WHY.behindMark)) return 'edge'
   return RANKED.find((why) => reasons & WHY[why]) ?? null
 }
 

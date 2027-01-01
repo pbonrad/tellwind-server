@@ -14,9 +14,11 @@ describe('the reasons of a cell', () => {
     expect(counts('behindBank', 'openFairway', 'nearBar')).toBe('nearBar')
   })
 
-  it('as it has been so far: the dangerous side before a row, an edge before a row but after restricted water', () => {
-    expect(counts('dangerSide', 'acrossRow')).toBe('dangerSide')
-    expect(counts('edge', 'acrossRow', 'restricted')).toBe('edge')
+  it('a row to go round has no gap: not beside a cardinal mark, nor at a fairway\'s edge', () => {
+    expect(counts('dangerSide', 'acrossRow')).toBe('acrossRow')
+    expect(counts('dangerSide', 'behindMark')).toBe('behindMark')
+    expect(counts('edge', 'acrossRow')).toBe('acrossRow')
+    expect(counts('edge', 'acrossRow', 'restricted')).toBe('acrossRow')
     expect(counts('edge', 'restricted')).toBe('restricted')
   })
 
