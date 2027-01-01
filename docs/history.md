@@ -656,6 +656,9 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   The route made for it is temporary: gone after arriving or another change, unless kept, and in no list until then. A running course on the instruments is never changed by it, the dashboard says where it still leads.
   Moored the list stays as it was. The trip's plan is not touched. The comparison also shows how demanding each way is.
   "Now bound for …" is a notification of its own, for visitors too: after two minutes, only for another place, and in one message with the outlook for who gets both.
+- Single red and green buoys on their right side (owner, 2027-01-01, out of Cork: "not following the buoys"; judged on the sea chart): up to 500 m longer. New lines at Lymington, Cork and Nynäshamn; near Warnemünde a line may leave between two gates as before, and the
+  buoys of Birkholm's harbour say nothing about the fairway beside it. Never against a lane for pleasure craft or a recommended track on the map, and the same line there and back. Neither depth nor distance tells Cork from Harwich, where yachts are better off outside of the
+  ships' buoys: that track is not on the map.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

@@ -1,4 +1,4 @@
-import { distances, part } from '../geo/line.ts'
+import { distances, part, nearestOn } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import type { Closure, Listing } from '../registers/register.ts'
 import { cardinalsIn, safeWaterIn, wideFairwaysIn, type Cardinal, type Lateral } from '../seamap/channels.ts'
@@ -14,8 +14,9 @@ import { areaAround, closed, depthGrid, type Area, type Grid } from './grid.ts'
 import { Obstacles } from './obstacles.ts'
 import { Router } from './router.ts'
 import { Schemes } from './schemes.ts'
+import { passedBehind, type Behind } from './sides.ts'
 import { atHighWater } from './highwater.ts'
-import { BAR, CHANNELS_M, LASTS, LEFT, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, OVER_BAR, RECOMMENDED, SAFE_WATER, SCHEME, savesEnough, MOST_BLOCKERS, SAVES, SHORTEST, SLOPE_RED, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
+import { BAR, CHANNELS_M, LASTS, LEFT, MOST_SEARCHES, MOST_WITH_CANALS, MOVED_FOR_DEPTH_M, MARK_ROW, MARK_SIDE, OVER_BAR, RECOMMENDED, SAFE_WATER, SCHEME, savesEnough, MOST_BLOCKERS, SAVES, SHORTEST, SLOPE_RED, THROUGH_RED, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
 
 /**
  * Suggested routes on open water (release 0.33, owner's decisions 2026-12-24): one line, or two when a much shorter one
@@ -201,7 +202,7 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, 
         if (there && 'routes' in there.found) return { ...there, found: { ...there.found, status: 'shallow' } }
       }
       let best = found
-      for (const step of ['clearOfBars', 'unwoven', 'roundRows', 'unwoven', 'staying', 'tidied', 'pastSafeWater'] as const) {
+      for (const step of ['clearOfBars', 'unwoven', 'roundRows', 'unwoven', 'staying', 'rightSide', 'tidied', 'pastSafeWater'] as const) {
         const next = await search[step](best, ends, costs, last)
         if (next !== best) opts.sofar?.(next.line)
         best = next
@@ -487,6 +488,41 @@ class Search {
     return best
   }
 
+  /** The same route on the right side of the single marks it passes behind (`MARK_SIDE`), each place where there is such a way. */
+  async rightSide(found: SuggestedRoute, ends: [number, number], costs: Costs, last: Last): Promise<SuggestedRoute> {
+    const obstacles = this.#obstacles
+    let best = found
+    const tried = new Set<Lateral>()
+    for (let n = 0; n < MARK_SIDE.most; n++) {
+      const all = this.#behind(best.line).sort((a, b) => a.at - b.at)
+      const first = all.findIndex((b) => !tried.has(b.mark))
+      if (first < 0) break
+      // those one after the other are one place
+      let end = first + 1
+      while (end < all.length && all[end]!.at - all[end - 1]!.at <= MARK_SIDE.hop) end++
+      const place = all.slice(first, end)
+      for (const { mark } of place) tried.add(mark)
+      const known = obstacles.behind
+      obstacles.behind = [...known, ...place]
+      const other = await this.route('recommended', ends, costs, last)
+      // all of them on their right side, not only further off: with one of two left there was a kink for nothing (Moerdijk)
+      const still = !other || this.#behind(other.line, Infinity).some(({ mark }) => place.some((b) => b.mark === mark))
+      if (other && !still && this.#noWorse(other, best) && other.length <= found.length + MARK_ROW.longer && this.#behind(other.line, MARK_SIDE.wider).length < this.#behind(best.line, MARK_SIDE.wider).length && this.#weaves(other.line) <= this.#weaves(best.line) && this.#longRows(other.line).length <= this.#longRows(best.line).length && turning(other.line) <= turning(best.line) + MARK_SIDE.turn) best = other
+      else obstacles.behind = known
+    }
+    return best
+  }
+
+  /** The single marks a line passes behind (sides.ts). */
+  #behind(line: [number, number][], wide: number = MARK_SIDE.wide): Behind[] {
+    const { laterals, fairways, tracks } = this.#obstacles
+    const { grid, lanes } = this.#router
+    return passedBehind(line, [...laterals.values()], (place, mark) => {
+      const cell = grid.cellAt(...place)
+      return this.#obstacles.inGate(mark) || fairways.holds(cell) || !!lanes?.isLane(cell) || tracks.some(([a, b]) => nearestOn(a, b, place).off <= MARK_SIDE.track)
+    }, wide)
+  }
+
   /**
    * The same route in the middle of the fairways it goes along, mapped or between buoys, with few turns (owner, 2026-12-28: it is sailed both ways). The line as it is, not searched again:
    * with what the tiles have shown by then a search may go elsewhere far off (Marsdiep). Not where it is worse, leaves a fairway or leads between marks of a row.
@@ -505,7 +541,7 @@ class Search {
     const inside = (l: [number, number][], outside: number) => distances(l).at(-1)! - outside
     const fine = !legs.some((l) => this.#crossesBlocked(l) || this.#crossesWall(l)) && this.#noWorse(other, found)
       && inside(line, fairways.outside(line)) >= inside(found.line, fairways.outside(found.line)) - LEFT.off && inside(line, fairways.course(line).outside) >= inside(found.line, fairways.course(found.line).outside) - LEFT.off && this.#weaves(line) <= this.#weaves(found.line) && this.#acrossAgain(line) <= this.#acrossAgain(found.line)
-    return fine ? other : found
+    return fine && this.#behind(line).length <= this.#behind(found.line).length ? other : found
   }
 
   /** The rows of marks a line crosses that are worth going round (`MARK_ROW.least`). */

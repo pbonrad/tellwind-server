@@ -1,7 +1,7 @@
 import { distances, nearestOn } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import { breakwatersIn } from '../seamap/breakwaters.ts'
-import { alternatesIn, cardinalsIn, channelsIn, gatesIn, isolatedIn, lateralsIn, oppositeOf, wideFairwaysIn, type Cardinal, type Channel, type Lateral } from '../seamap/channels.ts'
+import { alternatesIn, cardinalsIn, channelsIn, gatesIn, isolatedIn, lateralsIn, oppositeOf, wideFairwaysIn, type Cardinal, type Channel, type Lateral, tracksIn } from '../seamap/channels.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landEdgesIn, landIn } from '../seamap/land.ts'
 import { ROCK_SPARE_M } from '../seamap/on-the-way.ts'
@@ -17,8 +17,9 @@ import { Fairways, type WideLeg } from './fairways.ts'
 import { closed as shut } from './grid.ts'
 import { Lanes } from './lanes.ts'
 import type { Router } from './router.ts'
-import { ACROSS_ROW, AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, IN_ROW, MARK_ROW, MIDDLE, MOST_AREA_TILES, type OVER_BAR, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
+import { ACROSS_ROW, AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, IN_ROW, MARK_ROW, MARK_SIDE, MIDDLE, MOST_AREA_TILES, type OVER_BAR, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
 import { insideShoals } from './shoals.ts'
+import type { Behind } from './sides.ts'
 
 interface Rock {
   /** In cells. */
@@ -63,6 +64,10 @@ export class Obstacles {
   woven: [Lateral, Lateral][] = []
   /** Rows to go round, though crossed only once. */
   round: [Lateral, Lateral][] = []
+  /** Single marks not to pass behind (sides.ts). */
+  behind: Behind[] = []
+  /** The recommended tracks on the map. */
+  tracks: [[number, number], [number, number]][] = []
   /** Replaced, never changed, once the tiles show others. */
   channels: Channel[] = []
   #ahead: { channels: Channel[]; cells: Set<number> } | null = null
@@ -100,6 +105,11 @@ export class Obstacles {
       this.fairways.set(fairways)
       this.fairways.between([])
     }
+  }
+
+  /** Whether a mark is one of a pair in a row of gates. */
+  inGate({ place }: Lateral): boolean {
+    return this.#gates.some(({ a, b, half, byTurns }) => !byTurns && [a, b].some((gate) => distances([gate, place])[1]! <= half + MARK_SIDE.beside))
   }
 
   /** How many marks and structures are known. */
@@ -296,6 +306,18 @@ export class Obstacles {
         last = { x, y }
       }
     }
+    for (const { mark, away, width: fairway } of this.behind) {
+      const at = grid.positionOf(...mark.place)
+      let last: { x: number; y: number } | null = null
+      for (let off = 0; off <= (fairway * MARK_SIDE.wider) / cellM; off += 0.3) {
+        const [x, y] = [Math.floor(at.x + away[0] * off), Math.floor(at.y - away[1] * off)]
+        const cell = y * width + x
+        // up to land, or another channel beside
+        if (x < 0 || y < 0 || x >= width || y >= height || this.#land.has(cell) || (off > 1.5 && marked[cell])) break
+        for (const c of last && last.x !== x && last.y !== y ? [cell, last.y * width + x] : [cell]) slow[c] = ACROSS_ROW
+        last = { x, y }
+      }
+    }
     for (const cell of this.edges) if (slow[cell] !== 1 && !marked[cell] && !open(cell)) slow[cell] = IN_ROW
     for (const m of marks) {
       const others = marks.filter((o) => o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 2 * far)
@@ -434,6 +456,7 @@ export class Obstacles {
     if (areas.size && this.#areaTiles <= MOST_AREA_TILES) await this.#lookAt([...areas.values()])
     for (const l of lateralsIn(tiles)) this.laterals.set(l.place.map((v) => v.toFixed(5)).join(), l)
     for (const c of cardinalsIn(tiles)) this.cardinals.set(c.place.map((v) => v.toFixed(5)).join(), c)
+    this.tracks.push(...tracksIn(tiles))
     const channels = channelsIn(this.read)
     const gates = [...gatesIn(this.read), ...alternatesIn(this.read).map((g) => ({ ...g, byTurns: true }))]
     // from these tiles: those at zoom 11 leave out some of their buoys

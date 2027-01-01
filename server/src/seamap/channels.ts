@@ -506,6 +506,9 @@ export function markedFairways(tiles: Tile[], zoom = SEAMAP_ZOOM): MarkedLeg[] {
   })
 }
 
+/** The legs of the recommended tracks on the map. */
+export const tracksIn = (tiles: Tile[]): [[number, number], [number, number]][] => fairwaysIn(tiles, SEAMAP_ZOOM, 'seamark', 'recommended_track')
+
 /** The legs of the fairways' lines on the map, or of other lines there. */
 function fairwaysIn(tiles: Tile[], zoom: number, from: 'waterway' | 'seamark' = 'waterway', kind = 'fairway'): [[number, number], [number, number]][] {
   const out: [[number, number], [number, number]][] = []
