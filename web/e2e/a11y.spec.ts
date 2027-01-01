@@ -190,7 +190,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     await page.goto(`${base}/trips`)
     found.push(...(await check(page, 'trips')))
-    await page.goto(`${base}/stats`)
+    await page.goto(`${base}/stats?year=all`)
     await page.getByRole('region', { name: 'Records' }).waitFor()
     await page.locator('.stats-pin').first().waitFor()
     found.push(...(await check(page, 'statistics')))
