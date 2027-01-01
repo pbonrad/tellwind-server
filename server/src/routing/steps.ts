@@ -117,7 +117,7 @@ export class Steps {
     return best
   }
 
-  /** The same route out by the buoyed channel rather than over the bar beside it (`BAR`), where there is such a way; the dearer the bar, the further round. */
+  /** The same route out by the buoyed channel rather than over the bar beside it (`BAR`), or by deep water without buoys where that is hardly longer; the dearer the bar, the further round. */
   async clearOfBars(found: SuggestedRoute): Promise<SuggestedRoute> {
     const { bars } = this.#obstacles
     const was = bars.along(found.line)
@@ -126,7 +126,7 @@ export class Steps {
       // the steps after this one keep off it as well
       const other = await this.#tried({ overBar }, (other) => this.#better(other, found, HELD.clearOfBars, found.length + BAR.longer, () => {
         const is = bars.along(other.line)
-        return is.bar <= was.bar * BAR.share && is.marked >= was.marked + BAR.marked
+        return is.bar <= was.bar * BAR.share && (is.marked >= was.marked + BAR.marked || (other.length - found.length <= (was.bar - is.bar) * BAR.clear && this.#weaves(other.line, 1) <= this.#weaves(found.line, 1)))
       }))
       if (other) return this.#toTheLast(other)
     }

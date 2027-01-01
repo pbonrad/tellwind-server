@@ -403,6 +403,18 @@ describe('suggested routes (0.33)', () => {
       expect(out.at(0)).toBeLessThan(58.5)
     })
 
+    it('round it by deep water without buoys where that is hardly longer (Morbihan, 2027-01-01)', async () => {
+      // deep west of x `edge`, without a mark
+      const beside = async (edge: number) => (await over(water((set) => {
+        set(0, 0, 255, 255, 2000)
+        set(edge, 111, 255, 150, 330)
+        set(0, 215, 255, 255, LAND)
+      }), false)).bar
+      expect(await beside(92)).toBeLessThan(2)
+      // about as much longer as the bar is wide
+      expect(await beside(50)).toBeGreaterThan(35)
+    })
+
     it('straight over it with 3 m under the keel, without a buoyed channel, or on a lake', async () => {
       expect((await over(coast(2000, 500))).bar).toBeGreaterThan(35)
       expect((await over(coast(2000), false)).bar).toBeGreaterThan(35)

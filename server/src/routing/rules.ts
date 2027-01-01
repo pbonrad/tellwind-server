@@ -169,10 +169,11 @@ export const LEFT = { hop: 5556, off: 150, beside: 500, turn: 55, most: 4, marks
  * Between a harbour or an inlet and the open sea a route stays in the buoyed channel until it is past the bar (owner, 2026-12-31: Vlieland, over the Gronden van Stortemelk with 2 m at the lowest tide), up to `longer` (m) for it.
  * A bar is water with less than `under` (m) under the keel up to `beside` (m) from the open sea: water of `deep` (cm) with `room` (m) of it all round, looked at in blocks of `block` (m), `most` of each as deep.
  * Water less than `deep` up to `near` (m) from one is dear as well: no line close along its edge, or between two parts of it.
- * Only a line over more than `least` (m) of one is searched again. Taken where at most this `share` of that is left and it runs `marked` (m) more between marks: a shoal off a coast without a channel past it is none.
+ * Only a line over more than `least` (m) of one is searched again. Taken where at most this `share` of that is left and it runs `marked` (m) more between marks: a shoal off a coast without a channel past it is none,
+ * unless the way round is so short that it takes at most `clear` m more for each m of shallow water it keeps off (owner, 2027-01-01: Morbihan to Belle-Île, 2 km of it for 0.6 km more, 0.31) and weaves through no more marks. At 0.37 the way straight over at high water would go, which the owner wants; Marstal at 0.7, the Solent and Vigo at 3.
  * That channel is followed to its end, not left between its last two buoys (owner, 2026-12-31), for up to `last` (m) more: two marks of one colour up to `gap` (m) apart, each with one of the other colour within `across` (m), are not passed between near the sea, looked at `looks` times.
  */
-export const BAR = { longer: 9260, under: 3, beside: 5556, near: 926, deep: 1000, room: 3704, block: 370, most: 0.9, least: 200, share: 0.5, marked: 500, last: 1852, across: 2000, gap: 3200, looks: 4 } as const
+export const BAR = { longer: 9260, under: 3, beside: 5556, near: 926, deep: 1000, room: 3704, block: 370, most: 0.9, least: 200, share: 0.5, marked: 500, clear: 0.33, last: 1852, across: 2000, gap: 3200, looks: 4 } as const
 
 // ---- Marks, structures and areas (obstacles.ts) ----
 

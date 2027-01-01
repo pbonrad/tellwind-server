@@ -659,6 +659,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Single red and green buoys on their right side (owner, 2027-01-01, out of Cork: "not following the buoys"; judged on the sea chart): up to 500 m longer. New lines at Lymington, Cork and Nynäshamn; near Warnemünde a line may leave between two gates as before, and the
   buoys of Birkholm's harbour say nothing about the fairway beside it. Never against a lane for pleasure craft or a recommended track on the map, and the same line there and back. Neither depth nor distance tells Cork from Harwich, where yachts are better off outside of the
   ships' buoys: that track is not on the map.
+- Round shallows by deep water without buoys as well (owner, 2027-01-01, Morbihan to Belle-Île: "keep off the shallows", judged on the sea chart): at most about 1 m more for each 3 m of shallow water near the open sea it keeps off, and past no more buoys on
+  their outside. Orfordness is passed further out too, though Navionics stays closer in (owner: better so). At half a metre for each it undid straight over at high water and no hop round a red buoy.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
