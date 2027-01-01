@@ -2057,11 +2057,63 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+    post:
+      operationId: sailTo
+      description: |
+        Another destination under way (owner and crew): saves a line from the boat as a route and makes its end the destination, both or
+        neither. The route is temporary: not in the list of routes, and deleted once it is no destination any more and the boat's
+        instruments don't follow it, unless it is kept (`updateRoute`, a change of its line, a trip). A line that is stored already is used as
+        it is. When the boat has sailed on by more than 0.2 nm meanwhile, the route starts where it is now, if nothing is known to
+        lie between there and the line.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SailTo' }
+      responses:
+        '201':
+          description: Set.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [routeId]
+                properties:
+                  routeId: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
     delete:
       operationId: removeDestination
       description: Removes the destination (owner and crew). Nothing happens without one.
       responses:
         '204': { description: Removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/boats/{boatId}/destination/places:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    get:
+      operationId: listPlaces
+      description: |
+        Where the boat could go instead (owner and crew): its home harbour and the ends of its routes, each place once, the destination
+        now first, then the nearest. Empty without a position.
+      responses:
+        '200':
+          description: The places, and the speed an arrival goes by.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places, speed, ownSpeed]
+                properties:
+                  places: { type: array, items: { $ref: '#/components/schemas/KnownPlace' } }
+                  speed: { type: number, description: 'm/s: as for the ETA of the destination now, else the planning speed.' }
+                  ownSpeed: { type: boolean, description: "The boat's own; false: the planning speed." }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -4329,6 +4381,7 @@ components:
         geometry: { $ref: '#/components/schemas/LineString' }
         through:
           $ref: '#/components/schemas/RouteThrough'
+        temporary: { type: boolean, const: true, description: 'Made by changing the destination under way: deleted once it is none any more, unless kept. Absent: it stays.' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         onTheWay:
@@ -4385,6 +4438,7 @@ components:
           description: Bridges and locks the owner or crew removed (wrong, or listed twice), in order along the line; can be restored.
           items: { $ref: '#/components/schemas/RemovedWayItem' }
         tooLow: { type: integer, minimum: 0, description: Fixed bridges lower than the boat's air height. }
+        stopSeconds: { type: number, description: 'Of a line being drawn: the time its locks and opening bridges take, as the ETA counts them.' }
         rocks:
           type: array
           description: Mapped rocks and wrecks near the line, in order along it; not for tracks (0.33).
@@ -4923,6 +4977,34 @@ components:
         routeId: { type: string }
         reverse: { type: boolean, description: "false = to the route's end, true = to its start." }
 
+    SailTo:
+      type: object
+      additionalProperties: false
+      required: [coordinates]
+      properties:
+        coordinates: { $ref: '#/components/schemas/RouteCoordinates' }
+        through: { $ref: '#/components/schemas/RouteThrough' }
+
+    KnownPlace:
+      type: object
+      required: [place, position, home, current, route]
+      properties:
+        place: { $ref: '#/components/schemas/Place' }
+        position: { $ref: '#/components/schemas/Position' }
+        home: { type: boolean, description: The boat's home harbour. }
+        current: { type: boolean, description: It is the destination now. }
+        route:
+          description: A saved route that leads there from where the boat is (within 5 nm of it), the shortest; null without one that is not far round.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [routeId, reverse, distance, line]
+              properties:
+                routeId: { type: string }
+                reverse: { type: boolean }
+                distance: { type: number, description: m from the boat along the route }
+                line: { $ref: '#/components/schemas/LineString' }
+
     DestinationCheck:
       type: object
       required: [ok, problem]
@@ -5095,6 +5177,7 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/PlaceInput'
+        temporary: { type: boolean, const: false, description: Keeps a temporary route; changing a name does so too. }
 
     MultiLineString:
       type: object

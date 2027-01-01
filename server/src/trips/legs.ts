@@ -272,6 +272,8 @@ export async function setLegs(pool: Pool, boatId: string, tripId: string, legs: 
       [boatId, tripId, legs.map((l) => l.routeId), legs.map((l) => l.reverse)],
     )
     if (rowCount !== legs.length) throw unknown()
+    // one made under way would go by itself, and the leg with it
+    await client.query('UPDATE planned_routes SET temporary = false WHERE boat_id = $1 AND id = ANY($2::bigint[]) AND temporary', [boatId, legs.map((l) => l.routeId)])
     await client.query('UPDATE trips SET updated_at = now() WHERE id = $1', [tripId])
     await client.query('COMMIT')
     return true

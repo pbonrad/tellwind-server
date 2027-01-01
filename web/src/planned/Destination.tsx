@@ -4,7 +4,7 @@ import type { Destination, DestinationProposal, SharedDestination } from '../api
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
-import { shortEndName } from '../dashboard/values.ts'
+import { shortEndName, type NamedEnd } from '../dashboard/values.ts'
 import { formatEta } from '../format/eta.ts'
 import { formatClock } from '../format/time.ts'
 import { formatDistance, formatDuration } from '../format/units.ts'
@@ -175,10 +175,82 @@ function EditButton({ onClick }: { onClick: () => void }) {
   )
 }
 
-/** Whether every word typed is in the proposal's place, country or route. */
-function matches(p: DestinationProposal, q: string): boolean {
+/** Whether every word typed is in the place or its country. */
+function matches(p: NamedEnd, q: string): boolean {
   const text = [shortEndName(p), p.place?.state, p.place ? countryName(p.place.country) : null].filter(Boolean).join(' ').toLocaleLowerCase()
   return q.toLocaleLowerCase().trim().split(/\s+/).every((word) => text.includes(word))
+}
+
+/** One place to choose. */
+export interface Choice {
+  key: string
+  end: NamedEnd & { home: boolean }
+  current: boolean
+  /** At the end of the row, and below the name. */
+  aside?: string
+  details?: string
+}
+
+/** Places to choose from: typing filters them by name, state and country; a click, or the arrow keys and Enter, chooses. `children`: between the field and the list. */
+export function ChoiceList({ label, choices, notFound, onChoose, children }: { label: string; choices: Choice[]; notFound: string; onChoose: (key: string) => void; children?: ReactNode }) {
+  const [typed, setTyped] = useState('')
+  const [active, setActive] = useState(0)
+  const id = useId()
+  const shown = choices.filter((c) => matches(c.end, typed))
+  const current = Math.min(active, shown.length - 1)
+  const move = (to: number) => {
+    setActive(to)
+    document.getElementById(`${id}-${to}`)?.scrollIntoView({ block: 'nearest' })
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown') move(Math.min(current + 1, shown.length - 1))
+    else if (e.key === 'ArrowUp') move(Math.max(current - 1, 0))
+    else if (e.key === 'Enter') {
+      if (shown[current]) onChoose(shown[current].key)
+    } else return
+    e.preventDefault()
+  }
+  return (
+    <>
+      <label className="field">
+        <span>{label}</span>
+        <input
+          role="combobox"
+          aria-expanded="true"
+          aria-autocomplete="list"
+          aria-controls={`${id}-list`}
+          {...(shown.length ? { 'aria-activedescendant': `${id}-${current}` } : {})}
+          value={typed}
+          placeholder={t('destination.placeholder')}
+          autoComplete="off"
+          spellCheck={false}
+          autoFocus
+          onChange={(e) => {
+            setTyped(e.target.value)
+            setActive(0)
+          }}
+          onKeyDown={onKey}
+        />
+      </label>
+      {children}
+      <ul id={`${id}-list`} className="destination-list" role="listbox" aria-label={t('destination.title')}>
+        {shown.map((c, i) => (
+          <li key={c.key} id={`${id}-${i}`} role="option" aria-selected={i === current} onMouseMove={() => setActive(i)} onClick={() => onChoose(c.key)}>
+            <PinIcon kind="destination" home={c.end.home} />
+            <span className="end-name">
+              <FlaggedName end={c.end} />
+              {c.current ? <span className="badge">{t('destination.current')}</span> : null}
+            </span>
+            {c.aside ? <span>{c.aside}</span> : null}
+            {c.details ? <span className="destination-details muted">{c.details}</span> : null}
+          </li>
+        ))}
+      </ul>
+      <p className="muted destination-found" role="status">
+        {shown.length ? '' : notFound}
+      </p>
+    </>
+  )
 }
 
 /**
@@ -189,27 +261,12 @@ export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId:
   const proposals = useDestinations(boatId)
   const set = useSetDestination(boatId)
   const remove = useRemoveDestination(boatId)
-  const [typed, setTyped] = useState('')
-  const [active, setActive] = useState(0)
-  const id = useId()
-  const shown = (proposals.data ?? []).filter((p) => matches(p, typed))
-  const current = Math.min(active, shown.length - 1)
   const busy = set.isPending || remove.isPending
   const error = set.error ?? remove.error
   const choose = (p: DestinationProposal | undefined) => {
     if (p && !busy) set.mutate({ routeId: p.routeId, reverse: p.reverse }, { onSuccess: onClose })
   }
-  const move = (to: number) => {
-    setActive(to)
-    document.getElementById(`${id}-${to}`)?.scrollIntoView({ block: 'nearest' })
-  }
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'ArrowDown') move(Math.min(current + 1, shown.length - 1))
-    else if (e.key === 'ArrowUp') move(Math.max(current - 1, 0))
-    else if (e.key === 'Enter') choose(shown[current])
-    else return
-    e.preventDefault()
-  }
+  const keyOf = (p: DestinationProposal) => `${p.routeId}-${p.reverse}`
   return (
     <Dialog
       title={t('destination.choose')}
@@ -239,53 +296,18 @@ export function DestinationPicker({ boatId, hasDestination, onClose }: { boatId:
           {t('destination.none')} <Link to={`/boats/${encodeURIComponent(boatId)}/routes`}>{t('destination.toRoutes')}</Link>
         </p>
       ) : (
-        <>
-          <label className="field">
-            <span>{t('destination.where')}</span>
-            <input
-              role="combobox"
-              aria-expanded="true"
-              aria-autocomplete="list"
-              aria-controls={`${id}-list`}
-              {...(shown.length ? { 'aria-activedescendant': `${id}-${current}` } : {})}
-              value={typed}
-              placeholder={t('destination.placeholder')}
-              autoComplete="off"
-              spellCheck={false}
-              autoFocus
-              onChange={(e) => {
-                setTyped(e.target.value)
-                setActive(0)
-              }}
-              onKeyDown={onKey}
-            />
-          </label>
-          <ul id={`${id}-list`} className="destination-list" role="listbox" aria-label={t('destination.title')}>
-            {shown.map((p, i) => (
-              <li
-                key={`${p.routeId}-${p.reverse}`}
-                id={`${id}-${i}`}
-                role="option"
-                aria-selected={i === current}
-                onMouseMove={() => setActive(i)}
-                onClick={() => choose(p)}
-              >
-                <PinIcon kind="destination" home={p.home} />
-                <span className="end-name">
-                  <FlaggedName end={p} />
-                  {p.current ? <span className="badge">{t('destination.current')}</span> : null}
-                </span>
-                <span>{formatDistance(p.distance)}</span>
-                <span className="destination-details muted">
-                  {[p.nextLegOf ? t('destination.nextLegOf', { trip: p.nextLegOf }) : null, t('destination.from', { place: shortEndName(p.from) }), p.creator].filter(Boolean).join(' · ')}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="muted destination-found" role="status">
-            {shown.length ? '' : t('destination.notFound')}
-          </p>
-        </>
+        <ChoiceList
+          label={t('destination.where')}
+          notFound={t('destination.notFound')}
+          onChoose={(key) => choose(proposals.data.find((p) => keyOf(p) === key))}
+          choices={proposals.data.map((p) => ({
+            key: keyOf(p),
+            end: p,
+            current: p.current,
+            aside: formatDistance(p.distance),
+            details: [p.nextLegOf ? t('destination.nextLegOf', { trip: p.nextLegOf }) : null, t('destination.from', { place: shortEndName(p.from) }), p.creator].filter(Boolean).join(' · '),
+          }))}
+        />
       )}
       {error ? (
         <p className="form-error" role="alert">

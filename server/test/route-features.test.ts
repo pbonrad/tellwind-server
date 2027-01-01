@@ -349,7 +349,8 @@ describe('bridges and locks along a route', () => {
       await withServer({ seamapTiles: tiles }, async (check) => {
         const res = await check(KORNWERDERZAND)
         expect(res.status).toBe(200)
-        expect(plain(res.body)).toEqual(plain(saved))
+        // and how long the lock and the bridge take, for an arrival before it is saved
+        expect(plain(res.body)).toEqual({ ...plain(saved), stopSeconds: 20 * 60 })
         expect(new Set([...res.body.bridges, ...res.body.locks].map((f: any) => f.id)).size).toBe(2)
 
         await req('/api/v1/boats/{boatId}/routes/{routeId}/way/{featureId}', { method: 'PATCH', params: { routeId, featureId: saved.locks[0].id }, body: { name: 'Our lock' } })

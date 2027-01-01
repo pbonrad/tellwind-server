@@ -144,4 +144,50 @@ describe('the course on the instruments', () => {
     expect(screen.queryByText(/Next waypoint/)).toBeNull()
     expect(stop()).toBeNull()
   })
+
+  describe('after another destination was chosen', () => {
+    const other = { ...following, routeId: '4', reverse: true }
+    function notice(c: Course, to: typeof target | null = target) {
+      vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) => {
+        calls.push({ method: init?.method ?? 'GET', url: String(url), body: init?.body ? JSON.parse(String(init.body)) : undefined })
+        const end = (name: string) => ({ place: { name, country: 'DE' }, position: { latitude: 54, longitude: 10 }, placeEdited: false, home: false })
+        return new Response(JSON.stringify(String(url).includes('/routes/4') ? { id: '4', start: end('Marstal'), end: end('Kiel') } : {}), { status: 200, headers: { 'content-type': 'application/json' } })
+      })
+      calls.length = 0
+      return render(
+        <QueryClientProvider client={createQueryClient()}>
+          <CourseOnBoard boatId="7" course={c} target={to} notice />
+        </QueryClientProvider>,
+      )
+    }
+
+    it('says where the instruments still lead, and sends the new one', async () => {
+      notice(course({ following: other }))
+      expect(await screen.findByText('The instruments still lead to Marstal.')).toBeTruthy()
+      expect(screen.queryByText(/Next waypoint/)).toBeNull()
+      expect(stop()).toBeNull()
+      await userEvent.click(send()!)
+      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Send to instruments' }))
+      expect(calls.find((c) => c.method !== 'GET')?.body).toMatchObject({ routeId: '5', reverse: false, replace: true })
+    })
+
+    it('nothing once they follow it, without a course, and for a course of their own', () => {
+      for (const f of [following, null, { ...other, routeId: null }, { ...other, source: 'plotter' as const }]) {
+        const { container, unmount } = notice(course({ following: f }))
+        expect(container.textContent).toBe('')
+        unmount()
+      }
+      expect(notice(course({ following: other }), null).container.textContent).toBe('')
+    })
+
+    it('the section on the tab leaves the sending to it, and can still stop', () => {
+      render(
+        <QueryClientProvider client={createQueryClient()}>
+          <CourseOnBoard boatId="7" course={course({ following: other })} target={target} noticed />
+        </QueryClientProvider>,
+      )
+      expect(send()).toBeNull()
+      expect(stop()).toBeTruthy()
+    })
+  })
 })

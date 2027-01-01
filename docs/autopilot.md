@@ -214,7 +214,8 @@ until you, or the app you started it in, move it on.
   It also works while the pilot's mode is unknown.
 - At the end of the route the course stays on the last waypoint. It ends by itself once the boat has lain
   still near there for 5 minutes.
-- Changing or removing the destination in Tellwind does not change a running course.
+- Changing or removing the destination in Tellwind does not change a running course. After a change the dashboard
+  says where the instruments still lead, with *Send to instruments* for the new route.
 
 ## When something fails
 

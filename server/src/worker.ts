@@ -8,6 +8,7 @@ import { WeatherAlerts } from './notify/weather-alerts.ts'
 import type { WeatherNow } from './weather/now.ts'
 import { dropOldRequests } from './import/signalk.ts'
 import { clearArrived } from './planned/destination.ts'
+import { dropTemporary } from './planned/sail-to.ts'
 import type { RouteForecasts } from './planned/weather.ts'
 import { checkPendingRoutes, checkPendingTracks } from './seamap/features.ts'
 import type { WaterwayRegisters } from './registers/register.ts'
@@ -203,6 +204,7 @@ export class BackgroundWorker {
     // before everything that asks whether the boat has arrived
     await checkStops(this.#pool, { params: this.#trackParams, seamap: this.#seamap, now, log: this.#log, signal: this.#stop.signal })
     const arrived = await clearArrived(this.#pool, this.#trackParams, now)
+    await dropTemporary(this.#pool, now)
     await dropOldRequests(this.#pool, now)
     if (arrived.length) this.#log.info({ boats: arrived }, 'destination reached')
     const weather = this.#weather

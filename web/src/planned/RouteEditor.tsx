@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useBlocker, useNavigate } from 'react-router'
 import { isApiError } from '../api/client.ts'
 import type { OnTheWay as OnTheWayData, PlannedRoute, Position, PassedBridge, RouteDepth, RouteDepths, RouteSuggestion, SuggestedRoute, SuggestionBlocker, UserBoat } from '../api/schema.gen.ts'
@@ -70,6 +70,8 @@ export interface RouteEditor {
   complete: boolean
   saving: boolean
   error: string | null
+  /** Another destination under way: the line is a way there from the boat (SailTo.tsx); `movesEnd`: a tap on the map is another end. */
+  sail: { movesEnd: boolean } | null
   /** The boat's instruments follow the route: they keep its old line. */
   followed: boolean
   change: (to: (d: Drawing) => Drawing) => void
@@ -177,6 +179,23 @@ const NONE: Stretched = {}
 
 const NO_LINES: Point[][] = []
 
+/** A new route: where the boat is, and what is set already. */
+export interface FreshRoute {
+  boat: Position | null
+  start?: Position | null
+  end?: Position | null
+  /** A whole line to begin with. */
+  line?: number[][] | null
+  /** Saving makes it the way to another destination; `unchanged`: `line` as it came. */
+  sail?: { save: (line: { coordinates: Point[]; through: Point[] }, unchanged: boolean) => Promise<unknown>; saving: boolean; error: string | null }
+}
+
+/** Another destination: what the button says, and the new way beside the one sailed now. */
+export interface SailBar {
+  label: string
+  compare: ReactNode
+}
+
 /** A new route set point by point, or suggested between two (owner's wish 2026-12-24: chosen before the first point); remembered in this browser. */
 type How = 'manual' | 'automatic'
 const HOW_KEY = 'tellwind.newRoute'
@@ -196,14 +215,15 @@ function storedHow(): How {
  * (`BoatMap edit`) and the panel or bars beside it. `route` null with `fresh`: a new one, with `start` its first point set
  * already; null without: not drawing.
  * `again`: a route between its ends is suggested at once (owner's wish 2026-12-25), put into the drawing to save or undo.
+ * `fresh.sail`: another destination under way, always suggested where that is possible; `fresh.line`: a saved route leads there, drawn as it is.
  * The route is taken as it was when drawing began: the page keeps loading it, and the server refuses an outdated change.
  */
-export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDone: () => void, fresh?: { boat: Position | null; start?: Position | null }, again = false): RouteEditor | null {
+export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDone: () => void, fresh?: FreshRoute, again = false): RouteEditor | null {
   const key = route?.id ?? (fresh ? START : null)
   const [state, setState] = useState<{ key: string; route: PlannedRoute | null; from: Drawing; drawing: Drawing; suggestion: Suggestion | null; suggested: number; stretched: Stretched } | null>(null)
   if ((state?.key ?? null) !== key) {
-    const start = fresh?.start
-    const drawing = startDrawing(route?.geometry.coordinates ?? (start ? [[start.longitude, start.latitude]] : []), route?.through)
+    const set = [fresh?.start, fresh?.end].flatMap((p) => (p ? [[p.longitude, p.latitude]] : []))
+    const drawing = startDrawing(route?.geometry.coordinates ?? fresh?.line ?? set, route?.through)
     setState(key === null ? null : { key, route, from: drawing, drawing, suggestion: null, suggested: 0, stretched: NONE })
   }
   const full = useFull()
@@ -244,7 +264,8 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const others = useMemo(() => (suggestion && chosen >= 0 ? suggestion.lines.flatMap((l, index) => (index === chosen ? [] : [{ index, line: l }])) : []), [suggestion, chosen])
   const otherLines = useMemo(() => others.map((o) => o.line), [others])
   const choose = useCallback((index: number) => setState((s) => (s?.suggestion?.lines[index] ? { ...s, drawing: swapPoints(s.drawing, s.suggestion.lines[index]) } : s)), [])
-  const automatic = canSuggest && !route && how === 'automatic'
+  const sail = fresh?.sail
+  const automatic = canSuggest && !route && (!!sail || how === 'automatic')
   /** The way can be worked out: for a route that is there, or a new one made automatically. */
   const canWork = canSuggest && boat.details.draft !== null && (!!route || automatic)
   const stretched = state?.stretched ?? NONE
@@ -266,6 +287,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const moved = useMemo(() => (drawing ? movedOf(drawing) : []), [drawing])
   const selected = drawing?.selected ?? null
   const canPass = canWork && !working && (through.length < MOST_THROUGH || (selected !== null && through.includes(selected)))
+  const sailing = !!sail
   const twoOnly = automatic && boat.details.draft !== null
   const draft = working ? searched.progress.lines : NO_LINES
   const askNow = useRef<(index?: number, end?: End) => void>(() => {})
@@ -275,8 +297,8 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       selected: drawing?.selected ?? null,
       snapTo,
       full,
-      // automatic has a start and an end: another tap moves the end
-      onAppend: (at: Point) => change((d) => (twoOnly && d.points.length === 2 ? movePoint(d, 1, at) : append(d, at))),
+      // automatic has a start and an end: another tap moves the end; of another destination also once the way there is drawn
+      onAppend: (at: Point) => change((d) => (twoOnly && sailing && d.points.length > 2 ? replacePoints(d, [d.points[0]!, rounded(at)]) : twoOnly && d.points.length === 2 ? movePoint(d, 1, at) : append(d, at))),
       onInsert: (i: number, at: Point) => change((d) => insertAfter(d, i, at)),
       onMove: (i: number, to: Point) => move(i, to),
       onNudge: (i: number, to: Point) => move(i, to, true),
@@ -292,7 +314,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       // beside one point the map stays where the user has it
       fitDraft: !searched.part,
     }),
-    [drawing, snapTo, full, change, move, others, otherLines, suggested, choose, twoOnly, through, moved, canPass, draft, searched.part],
+    [drawing, snapTo, full, change, move, others, otherLines, suggested, choose, twoOnly, sailing, through, moved, canPass, draft, searched.part],
   )
   useEffect(() => {
     left.current = false
@@ -354,15 +376,18 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     )
   }
   askNow.current = ask
+  const two = line.length === 2 ? line.join(' ') : ''
+  /** A saved route as it is needs no other way. */
+  const saved = !!fresh?.line && !changed
+  const toAsk = automatic && boat.details.draft !== null && !!two && !saved && chosen < 0
   useEffect(() => {
-    const two = line.length === 2 ? line.join(' ') : ''
-    if (!automatic || boat.details.draft === null || !two || tried.current === two || chosen >= 0) return
+    if (!toAsk || tried.current === two) return
     const timer = setTimeout(() => {
       tried.current = two
       askNow.current()
     }, SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [automatic, boat.details.draft, line, chosen])
+  }, [toAsk, two])
   // an end moved: the straight line to it says little and crosses land and shallows (owner, 2026-12-28)
   useEffect(() => {
     const end = stretched.end ? 'end' : stretched.start ? 'start' : null
@@ -390,13 +415,13 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const coordinates = line
   const failed = changeLine.error ?? draw.error
   // of a new route only what was made automatically
-  const mine = !!state.route || automatic
+  const mine = !!state.route || automatic || !!sail
   const asking = !!search.current && !search.current.signal.aborted
   const suggestState = (): Suggest['state'] | null => {
     if (!canSuggest) return null
     if (chosen >= 0) return 'found'
     // without a draft a new route says so below the choice
-    if (!mine || line.length < 2 || (!state.route && boat.details.draft === null)) return null
+    if (!mine || line.length < 2 || (!state.route && !sail && boat.details.draft === null)) return null
     const apart = !apartTooLittle(line, passed)
     if (boat.details.draft === null) return apart ? 'draft' : null
     if (asking && suggestRoute.isPending) return 'working'
@@ -421,12 +446,21 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     drawing,
     map,
     dirty,
-    complete: coordinates.length >= 2,
-    saving: draw.isPending || changeLine.isPending,
-    error: failed && (isApiError(failed, 409) && (failed.code === 'changed' || failed.code === 'same_line') ? t(`editor.error.${failed.code}`) : isApiError(failed, 409) && failed.code === 'on_board' ? t('editor.onBoard') : errorText(failed)),
+    // not across land while the way is still being worked out
+    complete: coordinates.length >= 2 && !(sail && (working || (toAsk && tried.current !== two))),
+    saving: sail ? sail.saving : draw.isPending || changeLine.isPending,
+    sail: sailing ? { movesEnd: twoOnly } : null,
+    error: sail ? sail.error : failed && (isApiError(failed, 409) && (failed.code === 'changed' || failed.code === 'same_line') ? t(`editor.error.${failed.code}`) : isApiError(failed, 409) && failed.code === 'on_board' ? t('editor.onBoard') : errorText(failed)),
     followed: !!state.route && course?.course?.following?.routeId === state.route.id,
     change,
     save: () => {
+      if (sail) {
+        const done = () => {
+          left.current = true
+          onDone()
+        }
+        return void sail.save({ coordinates, through: passed }, saved).then(done, () => {}) // the error is shown
+      }
       if (!state.route) return saveNew()
       draw.reset()
       changeLine.mutate(
@@ -441,7 +475,8 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     },
     saveNew,
     cancel: onDone,
-    asks: () => dirty && !left.current,
+    // what was suggested is quickly there again
+    asks: () => dirty && !left.current && (!sail || (chosen < 0 && line.length > 2)),
     boat: fresh?.boat ?? null,
     way: { ...drawnWay, airHeight: boat.details.airHeight, owner: boat.role === 'owner', highlighted, onHighlight: setHighlighted, onOpen: setOpened },
     shoals,
@@ -467,7 +502,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     },
     how:
       // always there: the first point often comes before the choice (owner, 2026-12-25)
-      canSuggest && !state.route
+      canSuggest && !state.route && !sail
         ? {
             found: chosen >= 0,
             value: how,
@@ -495,13 +530,13 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
 /** Asks before a drawing is lost: a link, Cancel, Back, and (in the browser's words) closing the page. */
 export function LeaveGuard({ editor }: { editor: RouteEditor }) {
   const blocker = useBlocker(({ currentLocation: a, nextLocation: b }) => (a.pathname !== b.pathname || a.search !== b.search) && editor.asks())
-  const { dirty } = editor
+  const asks = editor.asks()
   useEffect(() => {
-    if (!dirty) return
+    if (!asks) return
     const ask = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
-  }, [dirty])
+  }, [asks])
   if (blocker.state !== 'blocked') return null
   return (
     <Dialog
@@ -530,16 +565,20 @@ export const apartTooLittle = (line: readonly (readonly number[])[], through: re
   return line.length < 2 || lengthOf([[a![0]!, a![1]!], [b![0]!, b![1]!]]) < APART_M
 }
 
-const hintOf = ({ drawing: { points, selected }, route, how, map }: RouteEditor): string =>
-  how?.value === 'automatic' && !how.noDraft && !how.found && points.length <= 2 && selected === null
-    ? t(points.length === 0 ? 'suggest.start' : points.length === 1 ? 'suggest.end' : 'suggest.both')
-    : selected !== null
-      ? t(map.onThrough && selected > 0 && selected < points.length - 1 ? 'editor.selectedThrough' : 'editor.selected', { number: String(selected + 1) })
-      : points.length === 0
-        ? t('editor.start')
-        : route
-          ? t('editor.change')
-          : t('editor.next')
+const hintOf = ({ drawing: { points, selected }, route, how, map, sail }: RouteEditor): string =>
+  sail && points.length < 2
+    ? t('sail.tap')
+    : how?.value === 'automatic' && !how.noDraft && !how.found && points.length <= 2 && selected === null
+      ? t(points.length === 0 ? 'suggest.start' : points.length === 1 ? 'suggest.end' : 'suggest.both')
+      : selected !== null
+        ? t(map.onThrough && selected > 0 && selected < points.length - 1 ? 'editor.selectedThrough' : 'editor.selected', { number: String(selected + 1) })
+        : points.length === 0
+          ? t('editor.start')
+          : sail?.movesEnd
+            ? t('sail.change')
+            : route || sail
+              ? t('editor.change')
+              : t('editor.next')
 
 /** Automatic needs two places: which are set, and which comes next. */
 function StartAndEnd({ set }: { set: number }) {
@@ -585,12 +624,12 @@ function HowToCreate({ editor }: { editor: RouteEditor }) {
 }
 
 /** One line (owner, 2026-12-25: the buttons took too much room): how long the route is, and Undo, Redo and "Calculate again" as icons. */
-function Head({ editor, credit = false }: { editor: RouteEditor; credit?: boolean }) {
+function Head({ editor, credit = false, sail }: { editor: RouteEditor; credit?: boolean; sail?: SailBar | undefined }) {
   const { drawing: d, change } = editor
   return (
     <div className="editor-head">
       <div className="editor-line">
-        <Totals editor={editor} />
+        {sail ? null : <Totals editor={editor} />}
         {credit ? <span className="muted editor-credit">{t('legs.notForNavigation')}</span> : null}
       </div>
       <div className="editor-tools" role="group" aria-label={t('editor.tools')}>
@@ -828,8 +867,15 @@ function Again({ editor }: { editor: RouteEditor }) {
   )
 }
 
-function SaveButtons({ editor, short = false }: { editor: RouteEditor; short?: boolean }) {
+function SaveButtons({ editor, short = false, sail }: { editor: RouteEditor; short?: boolean; sail?: SailBar | undefined }) {
   const { route, complete, dirty, saving } = editor
+  if (sail) {
+    return (
+      <button type="button" className="button-primary sail-to" disabled={!complete || saving} onClick={editor.save}>
+        {sail.label}
+      </button>
+    )
+  }
   const off = !complete || !dirty || saving
   const only = !!route && !route.lineEditable
   return (
@@ -990,12 +1036,13 @@ export function MapWorking({ editor }: { editor: RouteEditor | null }) {
 }
 
 /** On a computer: in the place of the page's panel. */
-export function EditorPanel({ editor }: { editor: RouteEditor }) {
+export function EditorPanel({ editor, sail }: { editor: RouteEditor; sail?: SailBar }) {
   return (
     <div className="dash-panel">
       <div className="tab-panel track-panel editor-panel">
         <HowToCreate editor={editor} />
-        <Head editor={editor} credit />
+        {sail?.compare}
+        <Head editor={editor} credit sail={sail} />
         <p className="muted editor-hint">{hintOf(editor)}</p>
         <StartFromBoat editor={editor} />
         <SuggestRoute editor={editor} />
@@ -1008,7 +1055,7 @@ export function EditorPanel({ editor }: { editor: RouteEditor }) {
         <button type="button" className="button-quiet" onClick={editor.cancel}>
           {t('common.cancel')}
         </button>
-        <SaveButtons editor={editor} />
+        <SaveButtons editor={editor} sail={sail} />
       </section>
     </div>
   )
@@ -1034,7 +1081,7 @@ function useBarHeight(name: '--editor-top' | '--editor-bottom') {
 }
 
 /** On phones and tablets: above and below the map, which fills the rest of the screen. */
-export function EditorBars({ editor }: { editor: RouteEditor }) {
+export function EditorBars({ editor, sail }: { editor: RouteEditor; sail?: SailBar }) {
   const top = useBarHeight('--editor-top')
   const bottom = useBarHeight('--editor-bottom')
   return (
@@ -1043,11 +1090,12 @@ export function EditorBars({ editor }: { editor: RouteEditor }) {
         <button type="button" className="button-quiet" onClick={editor.cancel}>
           {t('common.cancel')}
         </button>
-        <SaveButtons editor={editor} short />
+        <SaveButtons editor={editor} short sail={sail} />
       </div>
       <div ref={bottom} className="editor-bar editor-bar-bottom">
         <HowToCreate editor={editor} />
-        <Head editor={editor} credit />
+        {sail?.compare}
+        <Head editor={editor} credit sail={sail} />
         {/* the suggestion's own notes need the room */}
         {editor.suggest?.state === 'found' && editor.drawing.selected === null ? null : <p className="muted editor-hint">{hintOf(editor)}</p>}
         <SuggestRoute editor={editor} />

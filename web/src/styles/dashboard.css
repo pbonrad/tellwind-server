@@ -2371,3 +2371,17 @@ button.weather-warning:hover {
 .next-passage-rating > strong {
   flex-basis: 100%;
 }
+/* the instruments still lead to the old destination: above the tabs */
+.course-notice {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+.course-notice .course-state {
+  font-weight: 600;
+}
+.pick-sail {
+  margin-top: var(--space-2);
+}

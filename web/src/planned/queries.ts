@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClie
 import { api, ApiError } from '../api/client.ts'
 import { routeWeatherQuery, type RouteWeatherChoice } from './routeWeather.ts'
 import { dashboardKey } from '../live/useLiveDashboard.ts'
-import type { CourseStart, Destination, DestinationInput, DrawnRoute, OnTheWay, PlannedRoute, PlannedRouteUpdate, RouteLineUpdate, RouteSuggestion, WayCorrection } from '../api/schema.gen.ts'
+import type { CourseStart, Destination, DestinationInput, DrawnRoute, OnTheWay, PlannedRoute, PlannedRouteUpdate, RouteLineUpdate, RouteSuggestion, SailTo, WayCorrection } from '../api/schema.gen.ts'
 import type { PickedFile } from '../imports/queries.ts'
 import { useBoats } from '../app/boats.ts'
 import { isMoving } from '../dashboard/values.ts'
@@ -162,6 +162,24 @@ export function useDestinations(boatId: string, enabled = true) {
   })
 }
 
+/** Where the boat could go instead under way, and the speed an arrival goes by (2027-01-01). */
+export function usePlaces(boatId: string) {
+  return useQuery({
+    queryKey: [...keys.destinations(boatId), 'places'],
+    queryFn: ({ signal }) => api('listPlaces', { params: { boatId }, signal }),
+    staleTime: 0, // the boat moves
+  })
+}
+
+/** A line from the boat as the way to another destination; the route made of it goes again by itself. */
+export function useSailTo(boatId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: SailTo) => api('sailTo', { params: { boatId }, body }),
+    onSuccess: () => invalidateRoutes(client, boatId),
+  })
+}
+
 export function useSetDestination(boatId: string) {
   const client = useQueryClient()
   return useMutation({
@@ -265,6 +283,8 @@ export interface DrawnWay {
   checking: boolean
   /** Not checked: the lookup failed, or the line is too long for it. Never mistaken for "no bridges". */
   problem: 'failed' | 'too_long' | null
+  /** All that can be said of the line is there, be it nothing. */
+  settled: boolean
   retry: () => void
 }
 
@@ -312,6 +332,7 @@ export function useDrawnWay(boatId: string, points: Array<[number, number]>, cha
     way,
     stale,
     checking: checking && waiting,
+    settled: !searching && line !== null && asked === line && !waiting,
     problem: !failed ? null : query.error instanceof ApiError && query.error.code === 'too_long' ? 'too_long' : 'failed',
     retry: () => void query.refetch(),
   }
@@ -339,6 +360,16 @@ export function useChangeLine(boatId: string, routeId: string) {
       client.removeQueries({ queryKey: ['destinationWeather', boatId] })
       invalidateRoutes(client, boatId)
     },
+  })
+}
+
+/** Where the boat is and where it is bound for, asked again now and then: for changing the destination. */
+export function useUnderway(boatId: string) {
+  return useQuery({
+    queryKey: dashboardKey(boatId),
+    queryFn: ({ signal }) => api('getDashboard', { params: { boatId }, signal }),
+    select: (d) => ({ position: d.latest?.position ?? null, destination: d.destination }),
+    refetchInterval: 30_000,
   })
 }
 

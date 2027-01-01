@@ -1183,6 +1183,8 @@ export type PlannedRoute = {
   pointCount: number
   geometry: LineString
   through?: RouteThrough
+  /** Made by changing the destination under way: deleted once it is none any more, unless kept. Absent: it stays. */
+  temporary?: true
   createdAt: string
   updatedAt: string
   onTheWay?: OnTheWay
@@ -1209,6 +1211,8 @@ export type OnTheWay = {
   removed: RemovedWayItem[]
   /** Fixed bridges lower than the boat's air height. */
   tooLow: number
+  /** Of a line being drawn: the time its locks and opening bridges take, as the ETA counts them. */
+  stopSeconds?: number
   /** Mapped rocks and wrecks near the line, in order along it; not for tracks (0.33). */
   rocks?: RouteRock[]
   /** Where the line crosses land for 50 m or more, or less with open water on both sides (0.36), in order along it; not for tracks (0.33). From OpenStreetMap: rivers, canals and harbours are water. None does not mean clear: beyond the mapped tiles nothing is known. */
@@ -1646,6 +1650,28 @@ export type DestinationInput = {
   reverse: boolean
 }
 
+export type SailTo = {
+  coordinates: RouteCoordinates
+  through?: RouteThrough
+}
+
+export type KnownPlace = {
+  place: Place
+  position: Position
+  /** The boat's home harbour. */
+  home: boolean
+  /** It is the destination now. */
+  current: boolean
+  /** A saved route that leads there from where the boat is (within 5 nm of it), the shortest; null without one that is not far round. */
+  route: null | {
+    routeId: string
+    reverse: boolean
+    /** m from the boat along the route */
+    distance: number
+    line: LineString
+  }
+}
+
 export type DestinationCheck = {
   ok: boolean
   problem: null | DestinationProblem
@@ -1767,6 +1793,8 @@ export type RouteLineUpdate = {
 export type PlannedRouteUpdate = {
   startPlace?: null | PlaceInput
   endPlace?: null | PlaceInput
+  /** Keeps a temporary route; changing a name does so too. */
+  temporary?: false
 }
 
 export type MultiLineString = {
@@ -3732,6 +3760,19 @@ export interface Operations {
     response: void
     responseKind: 'none'
   }
+  sailTo: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/destination'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: SailTo
+    response: {
+      routeId: string
+    }
+    responseKind: 'json'
+  }
   removeDestination: {
     method: 'DELETE'
     path: '/api/v1/boats/{boatId}/destination'
@@ -3742,6 +3783,23 @@ export interface Operations {
     body: never
     response: void
     responseKind: 'none'
+  }
+  listPlaces: {
+    method: 'GET'
+    path: '/api/v1/boats/{boatId}/destination/places'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: never
+    response: {
+      places: KnownPlace[]
+      /** m/s: as for the ETA of the destination now, else the planning speed. */
+      speed: number
+      /** The boat's own; false: the planning speed. */
+      ownSpeed: boolean
+    }
+    responseKind: 'json'
   }
   getDestinationWeather: {
     method: 'GET'
@@ -4288,7 +4346,9 @@ export const operations = {
   mcp: { method: 'POST', path: '/api/v1/mcp', responseKind: 'json' },
   uploadRoutes: { method: 'POST', path: '/api/v1/route-upload', responseKind: 'text' },
   setDestination: { method: 'PUT', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
+  sailTo: { method: 'POST', path: '/api/v1/boats/{boatId}/destination', responseKind: 'json' },
   removeDestination: { method: 'DELETE', path: '/api/v1/boats/{boatId}/destination', responseKind: 'none' },
+  listPlaces: { method: 'GET', path: '/api/v1/boats/{boatId}/destination/places', responseKind: 'json' },
   getDestinationWeather: { method: 'GET', path: '/api/v1/boats/{boatId}/destination/weather', responseKind: 'json' },
   startCourse: { method: 'POST', path: '/api/v1/boats/{boatId}/course', responseKind: 'none' },
   stopCourse: { method: 'DELETE', path: '/api/v1/boats/{boatId}/course', responseKind: 'none' },

@@ -9,7 +9,7 @@ import { RateLimiter } from '../rate-limit.ts'
 import type { Geocoder } from '../tracks/geocode.ts'
 import { aheadOptions } from './ahead.ts'
 import { startCourse, stopCourse } from './course.ts'
-import { checkImport, proposeDestinations, removeDestination, setDestination, trySetDestination, wayAhead, type DestinationProblem } from './destination.ts'
+import { checkImport, ownSpeed, proposeDestinations, removeDestination, setDestination, trySetDestination, wayAhead, type DestinationProblem } from './destination.ts'
 import { routeHistory } from './history.ts'
 import { routeClock, type Pace } from './pace.ts'
 import { clean, MAX_POINTS_PER_ROUTE, parseRoutes, type ParsedRoute } from './parse.ts'
@@ -25,6 +25,7 @@ import { besideOf, depthsAtHighWater, drawnDepths, routeDepths, shallowParts } f
 import { haversine } from '../tracks/geo.ts'
 import { changeLine, deleteRoute, drawRoute, getRoute, listRoutes, previewRoutes, routeFromTrack, saveRoutes, updateRoute, type PlannedRouteDto, type RouteUpdate } from './routes.ts'
 import { openingWindows } from '../registers/hours.ts'
+import { sailTo, sailToPlaces } from './sail-to.ts'
 import { stopDto, stopsOf } from './stops.ts'
 import { currentAt, currentTimes, lockBefore, MOST_OCEAN } from './current.ts'
 import { bestWindows, departures, rankDepartures, sailIndexOf } from './departures.ts'
@@ -73,6 +74,8 @@ const WAY_CHECKS_PER_MINUTE = 60
 /** The web app asks again after every new line, up to 40 times a minute; how many searches run and wait is limited by the suggester. */
 const SUGGESTIONS_PER_MINUTE = 120
 const WATER_PER_MINUTE = 60
+/** How long the way from the boat to a new route may be looked at before it is left as it is (ms). */
+const CLEAR_MS = 5000
 
 interface Position {
   latitude: number
@@ -89,6 +92,7 @@ const validateUpdate = apiSpec.compile({ $ref: '#/components/schemas/PlannedRout
 const validateWayCorrection = apiSpec.compile({ $ref: '#/components/schemas/WayCorrection' })
 const validateDestination = apiSpec.compile({ $ref: '#/components/schemas/DestinationInput' })
 const validateCourseStart = apiSpec.compile({ $ref: '#/components/schemas/CourseStart' })
+const validateSailTo = apiSpec.compile({ $ref: '#/components/schemas/SailTo' })
 const validateDrawn = apiSpec.compile({ $ref: '#/components/schemas/DrawnRoute' })
 const validateWayCheck = apiSpec.compile({ $ref: '#/components/schemas/DrawnLine' })
 const validateSuggest = apiSpec.compile({ $ref: '#/components/schemas/RouteSuggestionInput' })
@@ -472,7 +476,7 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
   // what a line passes while it is being drawn (2026-12-24, owner's decision: a low bridge changes where one draws):
   // nothing is stored but the tiles. Stops when the browser asks no longer (the line was changed again)
   const wayLimit = new RateLimiter(WAY_CHECKS_PER_MINUTE)
-  app.post(`${base}/drawn/way`, { ...auth, bodyLimit: LINE_BYTES }, async (req, reply): Promise<OnTheWayDto> => {
+  app.post(`${base}/drawn/way`, { ...auth, bodyLimit: LINE_BYTES }, async (req, reply): Promise<OnTheWayDto & { stopSeconds?: number }> => {
     const boat = await boatFor(req)
     if (!seamap && !opts.depths) throw new HttpError(404, 'not_found', 'Bridges, locks and depths are switched off')
     const line = lineOf(validBody<{ coordinates: number[][] }>(validateWayCheck, req.body).coordinates)
@@ -495,7 +499,8 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
         passed,
         opts.depths ? drawnDepths(opts.depths, line, boat.details.draft, passed, stop.signal, failed, highestOf(line, boat.details.draft)) : undefined,
       ])
-      return { ...way, ...(depths ? { depths } : {}) }
+      const stopSeconds = stopsOf(way, length, { reverse: false }).reduce((sum, s) => sum + s.seconds, 0)
+      return { ...way, ...(way.status === 'ready' ? { stopSeconds } : {}), ...(depths ? { depths } : {}) }
     } catch (err) {
       req.log.warn({ err: { message: (err as Error).message } }, 'way check of a drawn line failed')
       throw notNow()
@@ -592,6 +597,38 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     await setDestination(pool, boat.id, id, reverse)
     opts.onChanged(boat.id)
     return reply.code(204).send()
+  })
+
+  // another destination under way (2027-01-01): the places the boat knows, and the speed an arrival there goes by
+  app.get('/api/v1/boats/:boatId/destination/places', auth, async (req) => {
+    const boat = await boatFor(req)
+    const [places, own] = await Promise.all([sailToPlaces(pool, boat.id), ownSpeed(pool, boat.id)])
+    return { places, speed: own ?? boat.planningSpeed ?? DEFAULT_PLANNING_SPEED, ownSpeed: own !== null }
+  })
+
+  /** Whether nothing known lies on a short line: no land, rock, lock, bridge, lane or area, and deep enough at the lowest tide. Not known counts as no. */
+  const isClear = async (boat: Boat, line: number[][]): Promise<boolean> => {
+    const { draft } = boat.details
+    if (!seamap || !opts.seamapTiles || !opts.depths || draft === null) return false
+    const signal = AbortSignal.timeout(CLEAR_MS)
+    try {
+      const passed = drawnOnTheWay(pool, opts.seamapTiles, boat.id, line, boat.details, signal)
+      const [way, depths] = await Promise.all([passed, drawnDepths(opts.depths, line, draft, passed, signal, () => {})])
+      const met = [way.bridges, way.locks, way.land, way.rocks, way.breakwaters, way.areas, way.lanes, depths.stretches]
+      return way.status === 'ready' && depths.status === 'ready' && met.every((list) => !list?.length)
+    } catch {
+      return false
+    }
+  }
+
+  app.post('/api/v1/boats/:boatId/destination', { ...auth, bodyLimit: LINE_BYTES }, async (req, reply) => {
+    const boat = await boatFor(req)
+    const { coordinates, through } = validBody<{ coordinates: number[][]; through?: number[][] }>(validateSailTo, req.body)
+    const id = await sailTo(pool, boat.id, lineOf(coordinates), { geocoder, through, isClear: (line) => isClear(boat, line) })
+    req.log.info({ boatId: boat.id, route: id }, 'destination changed to a new route')
+    opts.onWorkDue(boat.id)
+    opts.onChanged(boat.id)
+    return reply.code(201).send({ routeId: id })
   })
 
   app.delete('/api/v1/boats/:boatId/destination', auth, async (req, reply) => {

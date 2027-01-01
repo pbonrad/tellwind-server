@@ -651,6 +651,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Near a lock or opening bridge it is "Waiting", without the place's name (owner: simpler, and the name is not always known), up to 30 minutes: longer would delay "arrived" in every harbour beside a bridge.
 - A new route from where one ends (owner, 2027-01-01): an arrow among the buttons on a route's page; the end is the one of the direction looked at. Cancel goes back to that route.
 - "Open in Navily" for harbours, anchorages and any point picked on the map (owner, 2027-01-01): Navily's map at the position, `navily.com/carte/place/<lat>/<lon>/<zoom>`; its own pages need a number nobody publishes. Not on share pages.
+- Another destination under way (owner, 2027-01-01, on pictures): "Where to?" is one list of the places the boat knows, each once, the current one first, then the nearest, without distances or routes
+  (a saved route hardly ever leads on from where one changes one's mind), or any spot on the map. Then always a comparison of distance and arrival with the destination now; one button changes it.
+  The route made for it is temporary: gone after arriving or another change, unless kept, and in no list until then. A running course on the instruments is never changed by it, the dashboard says where it still leads.
+  Moored the list stays as it was. The trip's plan is not touched. Later: the weather of both ways in the comparison, a notification "Now bound for …".
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

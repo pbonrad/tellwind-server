@@ -36,6 +36,8 @@ export interface PlannedRouteDto {
   geometry: { type: 'LineString'; coordinates: number[][] }
   /** The points a suggested route has to pass, in order ([lon, lat]); left out: none. */
   through?: number[][]
+  /** Made by changing the destination under way: it goes by itself once it is none any more (sail-to.ts); left out: it stays. */
+  temporary?: true
   createdAt: string
   updatedAt: string
 }
@@ -56,7 +58,7 @@ export interface RoutePreviewDto {
 type Queryable = Pick<PoolClient, 'query'>
 
 const select = (geometry: 'full' | 'simplified') => `
-  SELECT r.id::text, r.creator, r.source, r.signalk_provider IS NOT NULL AS on_board, r.distance_m, r.point_count, r.created_at, r.updated_at, r.through,
+  SELECT r.id::text, r.creator, r.source, r.signalk_provider IS NOT NULL AS on_board, r.distance_m, r.point_count, r.created_at, r.updated_at, r.through, r.temporary,
          r.start_place, r.start_place_edited, r.end_place, r.end_place_edited,
          ST_Y(r.start_position::geometry) AS slat, ST_X(r.start_position::geometry) AS slon,
          ST_Y(r.end_position::geometry) AS elat, ST_X(r.end_position::geometry) AS elon,
@@ -90,6 +92,7 @@ interface RouteRow {
   ehome: boolean
   geometry: PlannedRouteDto['geometry']
   through: number[][] | null
+  temporary: boolean
 }
 
 const dto = (r: RouteRow): PlannedRouteDto => ({
@@ -104,13 +107,14 @@ const dto = (r: RouteRow): PlannedRouteDto => ({
   pointCount: r.point_count,
   geometry: r.geometry,
   ...(r.through ? { through: r.through } : {}),
+  ...(r.temporary ? { temporary: true as const } : {}),
   createdAt: r.created_at.toISOString(),
   updatedAt: r.updated_at.toISOString(),
 })
 
-/** Every route of the boat, the one added last first; simplified lines. */
+/** Every route of the boat but the temporary ones, the one added last first; simplified lines. */
 export async function listRoutes(pool: Pool, boatId: string, line: 'simplified' | 'full' = 'simplified'): Promise<PlannedRouteDto[]> {
-  const { rows } = await pool.query<RouteRow>(`${select(line)} WHERE r.boat_id = $1 ORDER BY r.created_at DESC, r.id DESC`, [boatId])
+  const { rows } = await pool.query<RouteRow>(`${select(line)} WHERE r.boat_id = $1 AND NOT r.temporary ORDER BY r.created_at DESC, r.id DESC`, [boatId])
   return rows.map(dto)
 }
 
@@ -153,6 +157,9 @@ async function findStored(db: Queryable, boatId: string, hash: string, externalK
   )
   return rows[0] && { id: rows[0].id, outcome: rows[0].same ? 'unchanged' : 'updated' }
 }
+
+/** A temporary route somebody wants after all: imported, drawn or saved again, changed, or part of a trip. */
+const keep = (db: Queryable, routeId: string) => db.query('UPDATE planned_routes SET temporary = false WHERE id = $1 AND temporary', [routeId])
 
 /** Files with more routes get their place names from the worker: one lookup after the other would take too long. */
 const LOOK_UP_NOW = 5
@@ -252,6 +259,8 @@ export async function saveRoutes(
     for (const [i, r] of routes.entries()) {
       const hash = hashOf(r.coordinates)
       const stored = await findStored(client, boatId, hash, r.externalKey, opts.signalk?.id)
+      // the boat sends back what it was given: that alone keeps nothing
+      if (stored && (!opts.signalk || stored.outcome === 'updated')) await keep(client, stored.id)
       if (stored?.outcome === 'unchanged') {
         if (opts.signalk?.provider) await linkOnBoard(client, boatId, stored.id, opts.signalk)
         done.push(stored)
@@ -299,7 +308,10 @@ export async function routeFromTrack(
     if (!track.ended) throw new HttpError(409, 'conflict', 'The track is still under way; save it as a route once it has ended')
     const hash = hashOf(track.line.coordinates)
     const stored = await findStored(client, boatId, hash, null)
-    if (stored) return stored
+    if (stored) {
+      await keep(client, stored.id)
+      return stored
+    }
     const inserted = await client.query<{ id: string }>(
       `${LINE}
        INSERT INTO planned_routes (boat_id, geom, point_count, distance_m, start_position, end_position, geom_hash,
@@ -325,6 +337,38 @@ const ENDS_KEPT = `SELECT start_place, end_place,
   FROM planned_routes WHERE id = $1`
 const endParams = (c: number[][]) => [...c[0]!, ...c[c.length - 1]!]
 
+/** The names of a drawn line's ends, looked up before the transaction that stores it. */
+export const endsOfDrawn = async (pool: Pool, geocoder: Geocoder | undefined, boatId: string, coordinates: ParsedRoute['coordinates']): Promise<Ends> =>
+  (await lookUpEnds(pool, geocoder, boatId, [drawn(coordinates)]))[0]!
+
+/** Within a transaction; `temporary`: only a new route is, one with this line stays what it is. Without it that one is wanted and kept. */
+export async function storeDrawn(
+  client: PoolClient,
+  boatId: string,
+  coordinates: ParsedRoute['coordinates'],
+  ends: Ends,
+  { copyOf, through, temporary = false }: { copyOf?: string | undefined; through?: number[][] | undefined; temporary?: boolean },
+): Promise<{ id: string; outcome: SaveOutcome }> {
+  const hash = hashOf(coordinates)
+  const stored = await findStored(client, boatId, hash, null)
+  if (stored) {
+    if (!temporary) await keep(client, stored.id)
+    return stored
+  }
+  const old = copyOf === undefined ? undefined : (await client.query<EndsKept>(ENDS_KEPT, [copyOf, ...endParams(coordinates)])).rows[0]
+  const places: Ends = { start: old?.start_kept ? old.start_place : ends.start, end: old?.end_kept ? old.end_place : ends.end }
+  const { rows } = await client.query<{ id: string }>(
+    `${LINE}
+     INSERT INTO planned_routes (boat_id, geom, point_count, distance_m, start_position, end_position, geom_hash,
+                                 start_place, start_place_key, end_place, end_place_key, start_place_edited, end_place_edited, creator, source, through, temporary)
+     SELECT $1, g::geography, ST_NPoints(g), ST_Length(g::geography), ST_StartPoint(g)::geography, ST_EndPoint(g)::geography, $3,
+            $4::jsonb, $5, $6::jsonb, $7, $8, $9, 'Tellwind', 'drawn', $10::jsonb, $11 FROM l
+     RETURNING id::text`,
+    [boatId, lineJson(coordinates), hash, ...placeParams(coordinates, places), old?.start_kept ?? false, old?.end_kept ?? false, throughJson(coordinates, through), temporary],
+  )
+  return { id: rows[0]!.id, outcome: 'added' }
+}
+
 /**
  * Stores a route drawn on the map; the same line as a stored route is that route (`unchanged`). `copyOf`: drawn from
  * this route of the boat ("Save as new route"), whose typed names stay with ends that have not moved.
@@ -337,24 +381,8 @@ export async function drawRoute(
 ): Promise<{ outcome: SaveOutcome; route: PlannedRouteDto }> {
   const { copyOf } = opts
   if (copyOf !== undefined && !(await getRoute(pool, boatId, copyOf))) throw new HttpError(404, 'not_found', 'Unknown route')
-  const [ends] = await lookUpEnds(pool, opts.geocoder, boatId, [drawn(coordinates)])
-  const hash = hashOf(coordinates)
-  const saved = await withTrackLock(pool, boatId, async (client) => {
-    const stored = await findStored(client, boatId, hash, null)
-    if (stored) return stored
-    const old = copyOf === undefined ? undefined : (await client.query<EndsKept>(ENDS_KEPT, [copyOf, ...endParams(coordinates)])).rows[0]
-    const places: Ends = { start: old?.start_kept ? old.start_place : ends!.start, end: old?.end_kept ? old.end_place : ends!.end }
-    const { rows } = await client.query<{ id: string }>(
-      `${LINE}
-       INSERT INTO planned_routes (boat_id, geom, point_count, distance_m, start_position, end_position, geom_hash,
-                                   start_place, start_place_key, end_place, end_place_key, start_place_edited, end_place_edited, creator, source, through)
-       SELECT $1, g::geography, ST_NPoints(g), ST_Length(g::geography), ST_StartPoint(g)::geography, ST_EndPoint(g)::geography, $3,
-              $4::jsonb, $5, $6::jsonb, $7, $8, $9, 'Tellwind', 'drawn', $10::jsonb FROM l
-       RETURNING id::text`,
-      [boatId, lineJson(coordinates), hash, ...placeParams(coordinates, places), old?.start_kept ?? false, old?.end_kept ?? false, throughJson(coordinates, opts.through)],
-    )
-    return { id: rows[0]!.id, outcome: 'added' as const }
-  })
+  const ends = await endsOfDrawn(pool, opts.geocoder, boatId, coordinates)
+  const saved = await withTrackLock(pool, boatId, (client) => storeDrawn(client, boatId, coordinates, ends, opts))
   const route = await getRoute(pool, boatId, saved.id)
   if (!route) throw new HttpError(404, 'not_found', 'Unknown route') // deleted in the same moment
   return { outcome: saved.outcome, route }
@@ -393,6 +421,7 @@ export async function changeLine(
     if (!route) return false
     if (route.on_board) throw new HttpError(409, 'on_board', 'The route is stored on board; save the change as a new route')
     if (route.updated_at.getTime() !== Date.parse(updatedAt)) throw new HttpError(409, 'changed', 'The route has changed meanwhile')
+    await keep(client, routeId)
     if (route.geom_hash === hash) {
       // the same line, but perhaps other points to pass
       await client.query('UPDATE planned_routes SET through = $2::jsonb, updated_at = now() WHERE id = $1 AND through IS DISTINCT FROM $2::jsonb', [routeId, throughJson(coordinates, opts.through)])
@@ -411,6 +440,8 @@ export interface RouteUpdate {
   /** A place sets the name (kept from now on); null returns to automatic reverse geocoding. */
   startPlace?: Place | null
   endPlace?: Place | null
+  /** Keeps a temporary route; a change of a name does so too. */
+  temporary?: false
 }
 
 /** Returns false if the boat has no such route. */
@@ -427,18 +458,27 @@ export async function updateRoute(pool: Pool, boatId: string, routeId: string, u
       sets.push(`${side}_place = $${params.length}, ${side}_place_edited = true`)
     }
   }
-  if (!sets.length) throw new HttpError(400, 'bad_request', 'startPlace and/or endPlace required')
+  if (!sets.length && update.temporary === undefined) throw new HttpError(400, 'bad_request', 'startPlace, endPlace or temporary required')
+  sets.push('temporary = false')
   const { rowCount } = await pool.query(`UPDATE planned_routes SET ${sets.join(', ')}, updated_at = now() WHERE boat_id = $1 AND id = $2`, params)
   return (rowCount ?? 0) > 0
 }
 
 /**
  * Also ends the destination it may be. Returns false if the boat has no such route. It is remembered as deleted, so the
- * boat can't bring it back and deletes it too (0.26), unless the boat deleted it (`onBoard`).
+ * boat can't bring it back and deletes it too (0.26), unless the boat deleted it (`onBoard`). `unused`: only a temporary route that
+ * is no destination, looked at again under the lock: somebody may just have kept or chosen it.
  */
-export async function deleteRoute(pool: Pool, boatId: string, routeId: string, opts: { onBoard?: boolean } = {}): Promise<boolean> {
+export async function deleteRoute(pool: Pool, boatId: string, routeId: string, opts: { onBoard?: boolean; unused?: boolean } = {}): Promise<boolean> {
   if (!ID.test(routeId)) return false
   return withTrackLock(pool, boatId, async (client) => {
+    if (opts.unused) {
+      const still = await client.query(
+        'SELECT 1 FROM planned_routes r WHERE id = $1 AND temporary AND NOT EXISTS (SELECT 1 FROM boat_destinations d WHERE d.route_id = r.id AND d.ended_at IS NULL) FOR UPDATE',
+        [routeId],
+      )
+      if (!still.rowCount) return false
+    }
     await endDestinationOf(client, boatId, routeId)
     if (!opts.onBoard) {
       await client.query(

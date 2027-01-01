@@ -36,6 +36,8 @@ export interface PickOptions {
   from?: Position | null
   /** The owner, while no home harbour is set: it can be set at the picked point (owner's decision: hardly ever changed). */
   setHome?: boolean
+  /** Under way (owner and crew): another destination, there. */
+  onSail?: ((to: Point) => void) | undefined
 }
 
 /** The owner may set the home harbour from a point picked on the map (0.15.1) until one is set; crew never. */
@@ -47,7 +49,7 @@ export const homeFor = (boat: Boat | UserBoat): { setHome?: boolean } => (isOwne
  * now; "More" opens the whole weather card with the forecast. Another click moves it, × or Escape closes it.
  * The popup is the place for more actions on a picked point later (e.g. setting the home harbour).
  */
-export function PointPick({ map, boatId, from, setHome = false, skip, aside = false }: { map: MapLibreMap; skip?: (x: number, y: number) => boolean; /** A tide gauge was opened: this closes. */ aside?: boolean } & PickOptions) {
+export function PointPick({ map, boatId, from, setHome = false, onSail, skip, aside = false }: { map: MapLibreMap; skip?: (x: number, y: number) => boolean; /** A tide gauge was opened: this closes. */ aside?: boolean } & PickOptions) {
   const skipRef = useRef(skip)
   skipRef.current = skip
   // `docked`: on a narrow map (phones) no popup fits beside the point, so the summary is a sheet at the map's bottom
@@ -155,7 +157,7 @@ export function PointPick({ map, boatId, from, setHome = false, skip, aside = fa
   }, [point, more])
 
   if (!pick || !point) return null
-  const summary = <PointSummary boatId={boatId} point={point} from={from ?? null} setHome={setHome} onMore={() => setMore(true)} onClose={close} />
+  const summary = <PointSummary boatId={boatId} point={point} from={from ?? null} setHome={setHome} onSail={onSail} onMore={() => setMore(true)} onClose={close} />
   return (
     <>
       {pick.docked ? (
@@ -199,6 +201,7 @@ export function PointSummary({
   point,
   from,
   setHome = false,
+  onSail,
   onMore,
   onClose,
 }: {
@@ -206,6 +209,7 @@ export function PointSummary({
   point: Point
   from: Position | null
   setHome?: boolean
+  onSail?: ((to: Point) => void) | undefined
   onMore: () => void
   onClose: () => void
 }) {
@@ -246,6 +250,11 @@ export function PointSummary({
         </>
       )}
       {/* one line: the owner's quiet home harbour link on the left (until one is set), Navily, the whole weather on the right */}
+      {onSail ? (
+        <button type="button" className="button-primary button-small pick-sail" onClick={() => onSail(point)}>
+          {t('sail.here')}
+        </button>
+      ) : null}
       <div className="pick-foot">
         {setHome ? <HomeAction boatId={boatId} point={point} /> : null}
         <NavilyLink {...point} short />

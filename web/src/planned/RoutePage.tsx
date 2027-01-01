@@ -149,6 +149,7 @@ export function RoutePage() {
               <EndRow kind="end" end={route.end} onSave={saveEnd('endPlace')} />
             </ol>
           </section>
+          {route.temporary ? <KeepRoute boatId={boat.id} routeId={route.id} /> : null}
           <RouteCourse boatId={boat.id} routeId={route.id} />
           <WayWarning
             way={way}
@@ -259,6 +260,19 @@ function RouteFacts({ route }: { route: PlannedRoute }) {
         </>
       ) : null}
     </p>
+  )
+}
+
+/** Made by changing the destination under way: it goes by itself, unless somebody wants it. */
+function KeepRoute({ boatId, routeId }: { boatId: string; routeId: string }) {
+  const keep = useUpdateRoute(boatId, routeId)
+  return (
+    <div className="route-temporary">
+      <p>{keep.error ? <span className="form-error" role="alert">{errorText(keep.error)}</span> : t('route.temporary')}</p>
+      <button type="button" className="button-secondary button-small" disabled={keep.isPending} onClick={() => keep.mutate({ temporary: false })}>
+        {t('route.keep')}
+      </button>
+    </div>
   )
 }
 

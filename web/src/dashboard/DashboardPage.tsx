@@ -4,7 +4,7 @@ import { AheadWarning, OnTheWay, useHarbourPins, WayDetails, wayMarkers, wayStil
 import { BoatInfo } from '../components/BoatInfo.tsx'
 import { usePageTitle } from '../app/title.ts'
 import { boatName } from '../app/boats.ts'
-import { Link, useOutletContext, useSearchParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import type { Dashboard, OnTheWay as OnTheWayData, PlannedRoute, Status, Track, UserBoat, WeatherNow, WeatherObservation } from '../api/schema.gen.ts'
 import { Icon } from '../components/Icon.tsx'
 import { Tabs, type TabSpec } from '../components/Tabs.tsx'
@@ -20,6 +20,7 @@ import { BoatMap } from '../map/BoatMap.tsx'
 import { useWayOpened, type WayMarkersOptions } from '../map/WayMarkers.tsx'
 import { CourseOnBoard } from '../planned/Course.tsx'
 import { DestinationPicker, DestinationSection, NextDestination, UnderwayDestination } from '../planned/Destination.tsx'
+import { PlacePicker, sailHref } from '../planned/SailTo.tsx'
 import { AheadLevel, DestinationWeather, lineAhead } from '../planned/DestinationWeather.tsx'
 import { LeavingNowLevel, NextPassage } from '../planned/NextPassage.tsx'
 import { useCorrectRouteWay, useRoute } from '../planned/queries.ts'
@@ -88,7 +89,7 @@ export function DashboardPage() {
   // choosing a side drops `?tab=` too, so a passage notification's link opens on Ahead again
   const passage = shownSide ? { sides, side: shownSide, setSide: showSide } : null
 
-  const course = <CourseOnBoard boatId={boat.id} course={d.course} target={d.destination} />
+  const course = <CourseOnBoard boatId={boat.id} course={d.course} target={d.destination} noticed={!d.mooring} />
 
   return (
     <div className="dash">
@@ -156,6 +157,7 @@ export function DashboardPage() {
                   ) : d.latest?.position ? (
                     <DestinationSection>{destination}</DestinationSection>
                   ) : null}
+                  <CourseOnBoard boatId={boat.id} course={d.course} target={d.destination} notice />
                   {warning}
                 </div>
                 <PanelTabs d={d} boat={boat} now={now} tab={tab} onSelect={selectTab} onMap={setPassageMap} course={course} ahead={ahead} passage={passage} />
@@ -164,7 +166,12 @@ export function DashboardPage() {
           </div>
         </>
       )}
-      {picking ? <DestinationPicker boatId={boat.id} hasDestination={!!d.destination} onClose={() => setPicking(false)} /> : null}
+      {/* under way anywhere the boat knows (2027-01-01), moored one of the planned routes from here */}
+      {!picking ? null : d.mooring ? (
+        <DestinationPicker boatId={boat.id} hasDestination={!!d.destination} onClose={() => setPicking(false)} />
+      ) : (
+        <PlacePicker boatId={boat.id} hasDestination={!!d.destination} onClose={() => setPicking(false)} />
+      )}
     </div>
   )
 }
@@ -620,6 +627,7 @@ function useNextWay(d: Dashboard, route: PlannedRoute | null) {
 
 function DashMap({ d, passageMap, ahead, tab, quiet }: { d: Dashboard; passageMap: PassageMap; ahead: WayAhead; tab: PanelTab; quiet: boolean }) {
   const boat = useOutletContext<UserBoat>()
+  const navigate = useNavigate()
   // mooring mode: the boat alone, close up; under way: the track and the boat
   const track = d.mooring ? null : d.track
   const position = d.mooring?.position ?? d.latest?.position ?? null
@@ -647,7 +655,7 @@ function DashMap({ d, passageMap, ahead, tab, quiet }: { d: Dashboard; passageMa
         {...(d.mooring && !next ? { maxZoom: MOORING_ZOOM } : {})}
         // the way ahead: the overlay shows the moment pointed at, as on a route
         wind={{ boatId: d.boat.id, ...(aheadShown ? { hours: AHEAD_WIND_HOURS, at: passageMap.at ?? null } : {}) }}
-        pick={{ boatId: d.boat.id, from: position, ...homeFor(boat) }}
+        pick={{ boatId: d.boat.id, from: position, ...homeFor(boat), ...(d.mooring || !position ? {} : { onSail: (to) => void navigate(sailHref(d.boat.id, to)) }) }}
         gauges={{ boatId: d.boat.id }}
         {...(d.mooring ? {} : passageMapProps(passageMap))}
         seamarks

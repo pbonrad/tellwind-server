@@ -206,6 +206,53 @@ test('the way ahead (0.28): weather to the destination, So far, and the borders 
   await expect(page.getByRole('tabpanel')).toContainText(/nm ?about .*\d:\d\d/)
 })
 
+test('another destination under way: back where the boat came from, then a spot on the map, kept as a route', async ({ page }) => {
+  await stubMapHosts(page)
+  await upload(page, snapshots(20, new Date(Date.now() - 60_000)))
+  await openDashboard(page)
+  await expect(page.getByText('Sailing', { exact: true })).toBeVisible({ timeout: 15_000 })
+  await destination(page)
+  const api = `/api/v1/boats/${/\/boats\/([^/?]+)/.exec(page.url())![1]!}`
+  const get = async (path: string) => (await page.request.get(`${api}${path}`)).json()
+  const now = async () => ((await get('/dashboard')) as { destination: { routeId: string; reverse: boolean } | null }).destination
+  const before = (await now())!
+  const change = page.getByRole('button', { name: 'Change destination' })
+
+  // turning back: the saved route the other way, nothing new is saved
+  await change.click({ timeout: 15_000 })
+  const places = page.getByRole('listbox').getByRole('option')
+  await expect(places).toHaveCount(2)
+  await expect(places.first()).toContainText('Current')
+  await places.nth(1).click()
+  const compare = page.getByRole('table', { name: 'The new destination and the one now' })
+  await expect(compare.getByRole('row')).toHaveCount(2)
+  await expect(compare.getByRole('row').first()).toContainText(/nm.*ETA/, { timeout: 15_000 })
+  await page.getByRole('button', { name: /^Sail (to|here)/ }).click()
+  await expect(change).toBeVisible({ timeout: 15_000 })
+  expect(await now()).toMatchObject({ routeId: before.routeId, reverse: true })
+
+  // anywhere on the map: a route of its own, in no list until it is kept
+  await change.click()
+  await page.getByRole('link', { name: 'Pick on the map' }).click()
+  const sail = page.getByRole('button', { name: /^Sail (to|here)/ })
+  await expect(sail).toBeDisabled()
+  const canvas = page.locator('.boat-map-canvas canvas')
+  await expect(canvas).toBeVisible()
+  await page.waitForTimeout(500) // the map's size and its first fit
+  const box = (await canvas.boundingBox())!
+  await canvas.click({ position: { x: box.width * 0.7, y: box.height * 0.3 } })
+  await sail.click({ timeout: 15_000 })
+  await expect(change).toBeVisible({ timeout: 15_000 })
+  const made = (await now())!
+  expect(made.routeId).not.toBe(before.routeId)
+  const listed = async () => ((await get('/routes')) as { routes: Array<{ id: string }> }).routes.map((r) => r.id)
+  expect(await listed()).toEqual([before.routeId])
+  await page.locator('.route-name-link').first().click()
+  await page.getByRole('button', { name: 'Keep route' }).click({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'Keep route' })).toHaveCount(0)
+  expect((await listed()).sort()).toEqual([before.routeId, made.routeId].sort())
+})
+
 test('moored with a next destination (0.28): the next passage, and on to its route page', async ({ page }) => {
   await stubMapHosts(page)
   const still = snapshots(30, new Date(Date.now() - 60_000), 0).map((r) => ({ ...r, values: { ...r.values, 'navigation.position': { latitude: 54.33, longitude: 10.15 } } }))

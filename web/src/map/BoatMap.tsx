@@ -1259,6 +1259,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
           from={pick.from ?? null}
           aside={gaugeOpen}
           {...(pick.setHome ? { setHome: true } : {})}
+          onSail={pick.onSail}
         />
       ) : null}
     </div>

@@ -77,14 +77,14 @@ const PROBLEMS: Record<DestinationProblem, string> = {
 }
 
 /** Where the boat is and, under way, where its track started and how far it has sailed. */
-interface Whereabouts {
+export interface Whereabouts {
   boat: LatLon & { ts: Date }
   track: { start: LatLon; sailed: number } | null
 }
 
 const at = (p: { latitude: number; longitude: number }): LatLon => ({ lat: p.latitude, lon: p.longitude })
 
-async function whereabouts(pool: Pool, boatId: string, now = new Date()): Promise<Whereabouts | null> {
+export async function whereabouts(pool: Pool, boatId: string, now = new Date()): Promise<Whereabouts | null> {
   const [status, latest] = await Promise.all([getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, now), getLatest(pool, boatId)])
   if (!latest?.position) return null
   const track = status.moving ? await getCurrentTrack(pool, boatId, now) : null
@@ -111,12 +111,12 @@ export async function alongRoute(pool: Pool, boatId: string, routeId: string, re
 }
 
 /** Whether the boat can take the route to its end from where it is, or started from. */
-function check(line: number[][], length: number, w: Whereabouts): { problem: DestinationProblem | null; distance: number } {
+export function check(line: number[][], length: number, w: Whereabouts): { problem: DestinationProblem | null; distance: number; here: OnRoute } {
   const here = locateBoat(line, length, w.boat, w.track)
   const near = here.offset <= NEAR_ROUTE
-  if (!near && !(w.track && locate(line, w.track.start, 0, length).offset <= NEAR_ROUTE)) return { problem: 'not_near', distance: length }
-  if (near && here.remaining <= arrivalRadius(length)) return { problem: 'there', distance: here.remaining }
-  return { problem: null, distance: near ? here.remaining : length }
+  if (!near && !(w.track && locate(line, w.track.start, 0, length).offset <= NEAR_ROUTE)) return { problem: 'not_near', distance: length, here }
+  if (near && here.remaining <= arrivalRadius(length)) return { problem: 'there', distance: here.remaining, here }
+  return { problem: null, distance: near ? here.remaining : length, here }
 }
 
 /** Both directions of every route the boat can take from where it is (or started from): a trip's next leg first, then the newest route. */
@@ -124,16 +124,17 @@ export async function proposeDestinations(pool: Pool, boatId: string, now = new 
   const w = await whereabouts(pool, boatId, now)
   if (!w) return []
   const start = w.track?.start ?? w.boat
-  const { rows } = await pool.query<RouteRow & { bound: boolean | null }>(
-    `SELECT ${ROUTE_COLUMNS}, d.reverse AS bound FROM planned_routes r JOIN boats b ON b.id = r.boat_id
+  const { rows } = await pool.query<RouteRow & { bound: boolean | null; temporary: boolean }>(
+    `SELECT ${ROUTE_COLUMNS}, r.temporary, d.reverse AS bound FROM planned_routes r JOIN boats b ON b.id = r.boat_id
        LEFT JOIN boat_destinations d ON d.route_id = r.id AND d.ended_at IS NULL
-      WHERE r.boat_id = $1 AND (ST_DWithin(r.geom, ST_MakePoint($2, $3)::geography, $6) OR ST_DWithin(r.geom, ST_MakePoint($4, $5)::geography, $6))
+      WHERE r.boat_id = $1 AND (NOT r.temporary OR d.id IS NOT NULL) AND (ST_DWithin(r.geom, ST_MakePoint($2, $3)::geography, $6) OR ST_DWithin(r.geom, ST_MakePoint($4, $5)::geography, $6))
       ORDER BY r.created_at DESC, r.id DESC`,
     [boatId, w.boat.lon, w.boat.lat, start.lon, start.lat, NEAR_ROUTE * 1.02], // a little more: check() decides
   )
   const next = await nextLegs(pool, boatId, now)
   const proposals = rows.flatMap((r) =>
     [false, true].flatMap((reverse) => {
+      if (r.temporary && r.bound !== reverse) return [] // it starts at sea
       const { line, from, to } = directed(r, reverse)
       const { problem, distance } = check(line, r.distance_m, w)
       return problem ? [] : [{ routeId: r.id, reverse, creator: r.creator, ...to, from: { place: from.place, position: from.position }, distance, current: r.bound === reverse, nextLegOf: next.find((l) => l.routeId === r.id && l.reverse === reverse)?.title ?? null }]
@@ -168,34 +169,39 @@ async function end(db: Pick<PoolClient, 'query'>, boatId: string, outcome: 'arri
 export async function trySetDestination(pool: Pool, boatId: string, routeId: string, reverse: boolean): Promise<DestinationProblem | null | undefined> {
   if (!/^\d{1,18}$/.test(routeId)) return undefined
   const w = await whereabouts(pool, boatId)
-  return withTrackLock(pool, boatId, async (client) => {
-    const { rows } = await client.query<RouteRow>(
-      `SELECT ${ROUTE_COLUMNS} FROM planned_routes r JOIN boats b ON b.id = r.boat_id WHERE r.boat_id = $1 AND r.id = $2`,
-      [boatId, routeId],
-    )
-    const route = rows[0]
-    if (!route) return undefined
-    const open = await client.query('SELECT 1 FROM boat_destinations WHERE boat_id = $1 AND route_id = $2 AND reverse = $3 AND ended_at IS NULL', [boatId, routeId, reverse])
-    if (open.rowCount) return null // it is the destination already: what was sailed towards it still counts
-    if (!w) return 'no_position'
-    const { problem } = check(directed(route, reverse).line, route.distance_m, w)
-    if (problem) return problem
-    await end(client, boatId, 'replaced')
-    await client.query(
-      `INSERT INTO boat_destinations (boat_id, route_id, reverse, position, place, fix_ts)
-       SELECT boat_id, id, $3, CASE WHEN $3 THEN start_position ELSE end_position END, CASE WHEN $3 THEN start_place ELSE end_place END, $4
-         FROM planned_routes WHERE boat_id = $1 AND id = $2`,
-      [boatId, routeId, reverse, w.boat.ts],
-    )
-    return null
-  })
+  return withTrackLock(pool, boatId, (client) => setWithin(client, boatId, routeId, reverse, w))
 }
+
+/** As above, in a transaction holding the boat's track lock. */
+export async function setWithin(client: PoolClient, boatId: string, routeId: string, reverse: boolean, w: Whereabouts | null): Promise<DestinationProblem | null | undefined> {
+  const { rows } = await client.query<RouteRow>(
+    `SELECT ${ROUTE_COLUMNS} FROM planned_routes r JOIN boats b ON b.id = r.boat_id WHERE r.boat_id = $1 AND r.id = $2`,
+    [boatId, routeId],
+  )
+  const route = rows[0]
+  if (!route) return undefined
+  const open = await client.query('SELECT 1 FROM boat_destinations WHERE boat_id = $1 AND route_id = $2 AND reverse = $3 AND ended_at IS NULL', [boatId, routeId, reverse])
+  if (open.rowCount) return null // it is the destination already: what was sailed towards it still counts
+  if (!w) return 'no_position'
+  const { problem } = check(directed(route, reverse).line, route.distance_m, w)
+  if (problem) return problem
+  await end(client, boatId, 'replaced')
+  await client.query(
+    `INSERT INTO boat_destinations (boat_id, route_id, reverse, position, place, fix_ts)
+     SELECT boat_id, id, $3, CASE WHEN $3 THEN start_position ELSE end_position END, CASE WHEN $3 THEN start_place ELSE end_place END, $4
+       FROM planned_routes WHERE boat_id = $1 AND id = $2`,
+    [boatId, routeId, reverse, w.boat.ts],
+  )
+  return null
+}
+
+export const refused = (problem: DestinationProblem) => new HttpError(409, 'conflict', PROBLEMS[problem])
 
 /** As above for the API: 409 when it cannot be set, 404 without such a route. */
 export async function setDestination(pool: Pool, boatId: string, routeId: string, reverse: boolean): Promise<void> {
   const problem = await trySetDestination(pool, boatId, routeId, reverse)
   if (problem === undefined) throw new HttpError(404, 'not_found', 'Unknown route')
-  if (problem) throw new HttpError(409, 'conflict', PROBLEMS[problem])
+  if (problem) throw refused(problem)
 }
 
 /** Returns false without a destination. */
@@ -219,6 +225,14 @@ export async function getDestination(
   track: TrackDto | null,
 ): Promise<DestinationDto | null> {
   return (await underWay(pool, boatId, status, position, track))?.destination ?? null
+}
+
+/** The boat's own speed now (m/s), what the ETA goes by: the same one with a destination on whose route it is; null lying still or below 1 kn. */
+export async function ownSpeed(pool: Pool, boatId: string, now = new Date()): Promise<number | null> {
+  const [status, latest, track] = await Promise.all([getBoatStatus(pool, boatId, DEFAULT_TRACK_PARAMS, now), getLatest(pool, boatId), getCurrentTrack(pool, boatId, now)])
+  if (!status.moving || !latest?.position) return null
+  const speed = (await underWay(pool, boatId, status, latest.position, track))?.speed ?? (await speedUnderWay(pool, boatId, new Date(latest.position.ts), track, []))
+  return speed !== null && speed >= MIN_SPEED ? speed : null
 }
 
 /** The destination, with the stops ahead and the boat's own speed (m/s) while it is under way on its route. */

@@ -204,7 +204,7 @@ export async function destinationOnDeparture(pool: Pool, boatId: string, now: Da
   const { rows } = await pool.query<{ open: boolean; place: Place | null; routes: boolean; shared: boolean }>(
     `SELECT d.id IS NOT NULL AS open,
             coalesce(CASE WHEN d.reverse THEN r.start_place ELSE r.end_place END, d.place) AS place,
-            EXISTS (SELECT 1 FROM planned_routes WHERE boat_id = $1) AS routes,
+            EXISTS (SELECT 1 FROM planned_routes WHERE boat_id = $1 AND NOT temporary) AS routes,
             EXISTS (SELECT 1 FROM share_links l
                       LEFT JOIN trips tr ON tr.id = l.trip_id
                       LEFT JOIN tracks tk ON tk.id = l.track_id

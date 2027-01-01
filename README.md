@@ -902,6 +902,12 @@ Good to know:
   more than two hours, it says until when instead of an ETA), and
   the way ahead dashed on the map. More than 5 nm off the route it shows only the name. While the
   boat is offline the route and ETA stay, marked with their time, and the distance is hidden.
+  **Changing your mind under way:** the pencil beside the destination lists the places you know, or tap any spot on the map
+  and *Sail here*. Tellwind shows the new distance and arrival beside the current ones and changes nothing until you press
+  *Sail to …*. It takes a saved route that leads there from where you are; otherwise it suggests a way (with suggested routes
+  switched on and your draft entered) or draws a straight line for you to change. Such a route goes by itself after you arrive
+  or change again, unless you choose *Keep route* on its page. A course on the instruments stays as it is until you
+  send the new one: the dashboard says so, with a button.
   Arriving (lying still within 1 nm of the end, less for short routes) clears the destination;
   stopping elsewhere, e.g. at a lock, keeps it. If the boat's instruments follow a course, the next
   waypoint is shown in the *Instruments* tab, with its distance and time (see

@@ -2545,3 +2545,54 @@
   min-height: 40px;
   font-size: 0.875rem;
 }
+
+/* another destination under way (SailTo.tsx) */
+.destination-pick {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.sail-compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.sail-compare th,
+.sail-compare td {
+  padding: 2px 0;
+  font-weight: 600;
+  text-align: left;
+}
+.sail-compare td {
+  padding-left: var(--space-3);
+  text-align: right;
+  white-space: nowrap;
+}
+.sail-compare tr + tr > * {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+.sail-to {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.route-temporary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.route-temporary p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.route-temporary button {
+  flex: none;
+}
