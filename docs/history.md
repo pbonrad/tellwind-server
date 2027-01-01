@@ -654,7 +654,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Another destination under way (owner, 2027-01-01, on pictures): "Where to?" is one list of the places the boat knows, each once, the current one first, then the nearest, without distances or routes
   (a saved route hardly ever leads on from where one changes one's mind), or any spot on the map. Then always a comparison of distance and arrival with the destination now; one button changes it.
   The route made for it is temporary: gone after arriving or another change, unless kept, and in no list until then. A running course on the instruments is never changed by it, the dashboard says where it still leads.
-  Moored the list stays as it was. The trip's plan is not touched. Later: the weather of both ways in the comparison, a notification "Now bound for …".
+  Moored the list stays as it was. The trip's plan is not touched. The comparison also shows how demanding each way is.
+  "Now bound for …" is a notification of its own, for visitors too: after two minutes, only for another place, and in one message with the outlook for who gets both.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

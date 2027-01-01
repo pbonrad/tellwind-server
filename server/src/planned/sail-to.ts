@@ -48,7 +48,8 @@ type End = Pick<KnownPlaceDto, 'place' | 'position' | 'home'>
 const at = (p: Position): LatLon => ({ lat: p.latitude, lon: p.longitude })
 const metres = (a: Position, b: Position) => haversine(at(a), at(b))
 
-function samePlace(a: End, b: End): boolean {
+/** Whether two ends are one place: near each other, or of the same name not far away. */
+export function samePlace(a: End, b: End): boolean {
   const away = metres(a.position, b.position)
   if (away <= SAME_PLACE || (a.home && b.home)) return true
   return away <= SAME_NAME && !!a.place && a.place.name === b.place?.name && a.place.country === b.place.country

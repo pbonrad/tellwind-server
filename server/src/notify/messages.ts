@@ -2,7 +2,7 @@ import type { Message } from './channels/index.ts'
 import { type Clock, roughly } from './clock.ts'
 import { KNOT } from '../tracks/params.ts'
 import type { RatingWarningDto, RatingWarningKind } from '../weather/rating.ts'
-import type { BatteryState, NotifyEvent, Whereabouts } from './events.ts'
+import type { BatteryState, NotifyEvent, Outlook, Whereabouts } from './events.ts'
 
 /** "12 minutes", "3 hours", "2 days" (English; translations later). */
 export function duration(ms: number): string {
@@ -166,6 +166,12 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
   const around = (at: Date) => (clock ? `around ${clock(new Date(Math.max(now.getTime(), roughly(at).getTime())))}` : inAbout(at.getTime() - now.getTime()))
   /** When it happened: "at 14:05"; null without a clock. */
   const at = (when: Date | undefined) => (clock && when ? `at ${clock(when)}` : null)
+  /** What to expect on the passage, and when the boat is there. */
+  const expect = ({ warnings, arrive }: Outlook) => {
+    const alerts = alertsText(warnings, null)
+    const there = arrive ? `There ${around(arrive)}.` : 'A lock or bridge on the way is closed when you get there.'
+    return alerts ? `${alerts}. ${there}` : there
+  }
   switch (event.kind) {
     case 'offline': {
       // where it lies and how the batteries were: whether someone has to go and look (sailor review)
@@ -216,12 +222,21 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
         ['world_map'],
       )
     }
+    case 'boundFor': {
+      const { place, ahead, outlook } = event
+      const way = ahead ? `${nm(ahead.distance)} to go${ahead.arrive ? `, there ${around(ahead.arrive)}` : ''}.` : 'The destination was changed.'
+      return m(
+        `${place ? `Now bound for ${place.name}` : `${boatName} has a new destination`}${outlook ? `: ${levelName(outlook.level)}` : ''}`,
+        // what to expect says the arrival too
+        outlook ? passageBody(boatName, place, expect(outlook)) : place ? `${boatName}: ${way.charAt(0).toLowerCase()}${way.slice(1)}` : way,
+        'default',
+        ['round_pushpin'],
+      )
+    }
     case 'passageOutlook': {
-      const alerts = alertsText(event.warnings, null)
-      const there = event.arrive ? `There ${around(event.arrive)}.` : 'A lock or bridge on the way is closed when you get there.'
       return m(
         event.place ? `To ${event.place.name}: ${levelName(event.level)}` : `${boatName}: ${levelName(event.level)} passage`,
-        passageBody(boatName, event.place, alerts ? `${alerts}. ${there}` : there),
+        passageBody(boatName, event.place, expect(event)),
         'default',
         ['compass'],
       )

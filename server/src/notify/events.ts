@@ -4,7 +4,7 @@ import type { WeatherWarningDto } from '../weather/warnings.ts'
 
 /**
  * Notifications (release 0.14): what can happen to a boat. Owner and crew may get every kind; visitors on
- * share pages only `departed`, `arrived` and (0.23) `borderCrossed` (owner's decisions).
+ * share pages only `departed`, `arrived`, (0.23) `borderCrossed` and `boundFor` (owner's decisions).
  */
 export type NotifyEvent =
   /** `batteries`: as last reported, those with a state of charge first. */
@@ -19,12 +19,17 @@ export type NotifyEvent =
   | ({ kind: 'batteryLow'; at?: Date; battery: string; stateOfCharge: number | null; voltage?: number | null } & Whereabouts)
   /** `stronger`: told before in this spell, the gusts are now forecast much stronger. */
   | { kind: 'weather'; warning: WeatherWarningDto; place?: Place | null; stronger?: boolean }
+  /**
+   * Another destination under way (notify/bound.ts); `ahead`: near its route. `outlook`: for those who get that kind too, what to expect on the new
+   * passage, in the same message.
+   */
+  | { kind: 'boundFor'; place: Place | null; ahead?: Ahead; outlook?: Outlook }
   /** Release 0.15: left without a destination while visitors follow a share link (notify/watch.ts). */
   | { kind: 'noDestination' }
   /** Release 0.23: under way into another country (ISO 3166-1 alpha-2; notify/watch.ts). `at`: the newest record's time. */
   | { kind: 'borderCrossed'; at?: Date; from: string; to: string; destination?: Place | null; ahead?: Ahead }
   /** What to expect on the way to the destination, right after leaving (notify/passage-alerts.ts). */
-  | { kind: 'passageOutlook'; place: Place | null; level: number; warnings: RatingWarningDto[]; arrive: Date | null }
+  | ({ kind: 'passageOutlook'; place: Place | null } & Outlook)
   /** The forecast for the rest of the way got worse: a higher level (`raised`) or new alerts. */
   | { kind: 'passageWorse'; place: Place | null; level: number; raised: boolean; warnings: RatingWarningDto[]; arrive?: Date | null }
 
@@ -40,6 +45,13 @@ export interface Ahead {
   arrive: Date | null
 }
 
+/** How demanding the passage is; `arrive` null: a lock or bridge on the way is closed. */
+export interface Outlook {
+  level: number
+  warnings: RatingWarningDto[]
+  arrive: Date | null
+}
+
 export interface BatteryState {
   id: string
   /** Ratio. */
@@ -48,16 +60,16 @@ export interface BatteryState {
 }
 
 export type NotifyKind = NotifyEvent['kind']
-export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather', 'noDestination', 'borderCrossed', 'passageOutlook', 'passageWorse']
+export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather', 'noDestination', 'borderCrossed', 'passageOutlook', 'passageWorse', 'boundFor']
 /** Kinds added later are off until chosen (owner's decision 2026-12-18), also for the server channels. */
-export const OFF_UNTIL_CHOSEN: readonly NotifyKind[] = ['borderCrossed', 'passageOutlook', 'passageWorse']
+export const OFF_UNTIL_CHOSEN: readonly NotifyKind[] = ['borderCrossed', 'passageOutlook', 'passageWorse', 'boundFor']
 /** The kinds visitors on share pages may get. */
-export const VISITOR_KINDS: readonly NotifyKind[] = ['departed', 'arrived', 'borderCrossed']
+export const VISITOR_KINDS: readonly NotifyKind[] = ['departed', 'arrived', 'borderCrossed', 'boundFor']
 
 /** The dashboard's query for an event's link: the Weather tab for warnings, the destination picker for the reminder, the Passage tab (it opens on Ahead) for the passage. */
 export function linkQuery(kind: NotifyKind): string {
   if (kind === 'weather') return '?tab=weather'
-  if (kind === 'passageOutlook' || kind === 'passageWorse') return '?tab=passage'
+  if (kind === 'passageOutlook' || kind === 'passageWorse' || kind === 'boundFor') return '?tab=passage'
   return kind === 'noDestination' ? '?destination=1' : ''
 }
 

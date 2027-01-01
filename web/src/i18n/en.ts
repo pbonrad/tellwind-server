@@ -422,6 +422,7 @@ export const en = {
   'notify.kind.noDestination': 'the boat leaves without a destination',
   'notify.kind.passageOutlook': 'the boat leaves for a destination: what to expect',
   'notify.kind.passageWorse': 'the forecast on the way gets worse',
+  'notify.kind.boundFor': 'the destination changes under way',
   'notify.kind.borderCrossed': 'the boat enters another country',
   'notify.kindHint.departed': 'Once a track has begun, a few minutes after leaving.',
   'notify.kindHint.arrived': 'When it lies still, or someone marks it moored.',
@@ -429,6 +430,7 @@ export const en = {
   'notify.kindHint.online': 'Only after an offline notification.',
   'notify.kindHint.batteryLow': 'Below 30 % charge, or below 11.9 V for a battery that reports no charge; again after it was charged.',
   'notify.kindHint.noDestination': 'A reminder to choose one from your routes, while visitors follow a share link.',
+  'notify.kindHint.boundFor': 'Where to now, how far and when, two minutes after the change.',
   'notify.kindHint.borderCrossed': 'Under way, where it enters another country’s waters (about 12 nm from its coast).',
   'notify.kindHint.passageOutlook': 'The level, the main alerts and the arrival, right after leaving.',
   'notify.kindHint.passageWorse':
@@ -449,7 +451,7 @@ export const en = {
   'notify.shareOn': 'Notifications on',
   'notify.shareTitle': 'Notifications',
   'notify.moreSettings': 'Weather warnings and server notifications are in Settings',
-  'notify.shareText': 'Get a notification on this device when {boat} leaves, arrives or enters another country, until the trip is over. Nothing else is sent.',
+  'notify.shareText': 'Get a notification on this device when {boat} leaves, arrives, changes its destination or enters another country, until the trip is over. Nothing else is sent.',
   'notify.serverTitle': 'Server notifications',
   'notify.serverText': 'Which events this server sends to its ntfy or Apprise channels (set in its .env file as NOTIFY_URLS).',
   'notify.serverNone':

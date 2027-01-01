@@ -6,6 +6,7 @@ import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { storeReport, type CourseReport } from '../src/planned/course.ts'
 import { dropTemporary, sailTo } from '../src/planned/sail-to.ts'
+import { SimulatedWeather } from '../src/sim/fake-weather.ts'
 import { KIEL } from '../src/sim/voyage.ts'
 import { KNOT } from '../src/tracks/params.ts'
 import { BackgroundWorker } from '../src/worker.ts'
@@ -204,6 +205,29 @@ describe('another destination under way', () => {
     await req('/destination', { method: 'DELETE' })
     await pool.query("UPDATE boat_course SET reported_at = now() - interval '25 hours' WHERE boat_id = $1", [boatId])
     expect(await dropTemporary(pool)).toEqual([made])
+  })
+
+  it('how demanding a line from the boat is, before it is saved: as the dashboard says once it is', async () => {
+    const weather = await startServer(pool, {}, false, undefined, { weather: new SimulatedWeather() })
+    try {
+      await sailed()
+      const rate = (coordinates: number[][], as = cookie) => call(weather.url, '/api/v1/boats/{boatId}/routes/drawn/weather', { cookie: as, method: 'POST', params: { boatId }, body: { coordinates } })
+      const coordinates = [at(4), at(8, 6), at(25, 6)]
+      const rated = await rate(coordinates)
+      expect(rated.status).toBe(200)
+      expect((rated.body as any).rating.level).toBeGreaterThan(0)
+      expect(await stored()).toEqual([])
+      await to(...coordinates)
+      const ahead = await call(weather.url, '/api/v1/boats/{boatId}/destination/weather', { cookie, params: { boatId } })
+      expect((ahead.body as any).rating.level).toBe((rated.body as any).rating.level)
+      expect((await rate([at(4)])).status).toBe(400)
+      let status = 200
+      for (let i = 0; i < 16 && status === 200; i++) status = (await rate(coordinates)).status
+      expect(status).toBe(429)
+    } finally {
+      await weather.app.close()
+    }
+    expect((await req('/routes/drawn/weather', { method: 'POST', body: { coordinates: [at(4), at(8)] } })).status).toBe(503) // no weather service
   })
 
   it('the boat has sailed on meanwhile: from where it is now, if the way to the line is clear', async () => {

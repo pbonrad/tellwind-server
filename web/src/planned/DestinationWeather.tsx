@@ -27,6 +27,9 @@ export function lineAhead(route: Pick<PlannedRoute, 'geometry' | 'distance'>, fr
 /** The destination may have changed while the answer was under way: another route's says nothing about this one. */
 const answerFor = (a: Answer | undefined, d: Destination): Answer | undefined => (a?.routeId === d.routeId && a.reverse === d.reverse ? a : undefined)
 
+/** How demanding the way ahead to this destination is; null while not known. */
+export const destinationLevel = (a: Answer | undefined, d: Destination): number | null => answerFor(a, d)?.rating.level ?? null
+
 /** The way ahead's level beside the ETA, on every tab (0.28); nothing until it is known. */
 export function AheadLevel({ boatId, destination, onShow }: { boatId: string; destination: Destination; onShow: () => void }) {
   const data = answerFor(useDestinationWeather(boatId, destination).data, destination)

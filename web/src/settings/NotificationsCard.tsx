@@ -8,7 +8,7 @@ import { errorText } from '../pages/misc.tsx'
 import { currentSubscription, needsHomeScreen, permission, pushErrorText, pushSupported, subscribe, subscriptionJson } from '../notify/push.ts'
 
 /** Every kind, in the order the cards list them. */
-export const NOTIFY_KINDS: NotifyKind[] = ['departed', 'passageOutlook', 'passageWorse', 'noDestination', 'borderCrossed', 'arrived', 'offline', 'online', 'batteryLow', 'weather']
+export const NOTIFY_KINDS: NotifyKind[] = ['departed', 'passageOutlook', 'passageWorse', 'boundFor', 'noDestination', 'borderCrossed', 'arrived', 'offline', 'online', 'batteryLow', 'weather']
 
 /** This device's choice for the boat: null = no notifications here. */
 export function useDevice(boatId: string) {

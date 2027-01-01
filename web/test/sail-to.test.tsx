@@ -27,6 +27,8 @@ const marstal = place('Marstal', 'DK', 54.9, { current: true, route: { routeId: 
 const kiel = place('Kiel', 'DE', 54.3, { home: true, route: { routeId: '4', reverse: true, distance: 12 * NM, line: line(54.5, 54.4, 54.3) } })
 const faaborg = place('Faaborg', 'DK', 55.1)
 
+const rating = (level: number) => ({ level, setBy: null, windLevel: null, seaLevel: null, broken: false, coveredUntil: null, warnings: [] })
+let level: number | null
 let places: KnownPlace[]
 let ownSpeed: boolean
 let suggestRoutes: boolean
@@ -41,6 +43,7 @@ beforeEach(() => {
   map.props = null
   places = [marstal, kiel, faaborg]
   ownSpeed = true
+  level = 3
   suggestRoutes = false
   draft = 1.5
   position = { latitude: 54.5, longitude: 10.2, ts: new Date().toISOString() }
@@ -59,6 +62,8 @@ beforeEach(() => {
     if (path.endsWith('/destination')) return method === 'POST' ? json(answer.status, answer.body) : json(204, null)
     if (path.endsWith('/dashboard')) return json(200, { latest: position && { ts: new Date().toISOString(), position, values: {} }, destination })
     if (path.endsWith('/routes/drawn/way')) return json(200, { status: 'ready', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0, stopSeconds: 0 })
+    if (path.endsWith('/routes/drawn/weather')) return level === null ? json(503, { error: 'unavailable', message: 'no' }) : json(200, { rating: rating(level) })
+    if (path.endsWith('/destination/weather')) return json(200, { routeId: '4', reverse: false, rating: rating(2) })
     if (path.endsWith('/routes/suggest')) return json(suggestion.status, suggestion.body)
     return json(404, { error: 'not_found', message: 'nothing' })
   })
@@ -140,6 +145,22 @@ describe('comparing another destination', () => {
     expect(sent('PUT')[0]!.body).toEqual({ routeId: '4', reverse: true })
     expect(sent('POST')).toHaveLength(0)
     expect(calls.some((c) => c.path.endsWith('/routes/suggest'))).toBe(false)
+  })
+
+  it('how demanding each way is, once the new one is settled; without a forecast only the rest', async () => {
+    open('?to=54.3,10.2')
+    const rows = within(await compared()).getAllByRole('row')
+    await waitFor(() => expect(rows[0]).toHaveTextContent(/Level 3Sustained$/))
+    await waitFor(() => expect(rows[1]).toHaveTextContent(/Level 2Light$/))
+    expect(calls.filter((c) => c.path.endsWith('/drawn/weather')).map((c) => c.body)).toEqual([{ coordinates: kiel.route!.line.coordinates }])
+    cleanup()
+    level = null
+    open('?to=54.3,10.2')
+    const again = within(await compared()).getAllByRole('row')
+    await waitFor(() => expect(again[1]).toHaveTextContent('Level 2'))
+    await waitFor(() => expect(again[0]).toHaveTextContent(/ETA/))
+    await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/drawn/weather'))).toHaveLength(2))
+    expect(again[0]).not.toHaveTextContent('Level')
   })
 
   it('changed by hand it becomes a route of its own; leaving asks first', async () => {

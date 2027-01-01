@@ -108,12 +108,12 @@ const VISITOR_SHARES = `
   LEFT JOIN tracks tk ON tk.id = l.track_id
  WHERE l.boat_id = $1 AND $2 = ANY (s.events) AND (l.expires_at IS NULL OR l.expires_at > $3)
    AND ((tr.id IS NOT NULL AND $3 BETWEEN tr.start_ts AND tr.end_ts)
-        OR ($2 = 'arrived' AND tk.id IS NOT NULL AND tk.end_ts >= $3::timestamptz - interval '30 minutes'))`
+        OR ($2 IN ('arrived', 'boundFor') AND tk.id IS NOT NULL AND tk.end_ts >= $3::timestamptz - interval '30 minutes'))`
 
 /**
  * Web Push to the boat's owner and crew (each device with its chosen kinds; only while the user may still
- * see the boat and is not deactivated) and to visitors of its share links (departed / arrived only, while
- * the trip is on; a shared track's visitors get its arrival). Subscriptions the push service reports gone
+ * see the boat and is not deactivated) and to visitors of its share links (`VISITOR_KINDS`, while
+ * the trip is on; a shared track's visitors get its arrival and another destination). Subscriptions the push service reports gone
  * are deleted; those it could not reach are tried again (retry.ts).
  */
 export class WebPush implements Dispatcher {
@@ -182,8 +182,9 @@ export class WebPush implements Dispatcher {
     if (rows.length) await deliver(rows, { ...text(false), url: `/boats/${boat.id}${linkQuery(event.kind)}`, tag })
     if (!VISITOR_KINDS.includes(event.kind)) return { reached, failed }
     const visitors = await this.#pool.query<SubRow & { token: string }>(
-      `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin, l.token ${VISITOR_SHARES} AND ($4::bigint IS NULL OR s.id = $4)`,
-      [boat.id, event.kind, now, only],
+      `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin, l.token ${VISITOR_SHARES} AND ($4::bigint IS NULL OR s.id = $4)
+          AND ($5::text IS NULL OR ($5 = ANY (s.events)) = $6::boolean)`,
+      [boat.id, event.kind, now, only, audience?.kind ?? null, audience?.on ?? null],
     )
     const byToken = new Map<string, SubRow[]>()
     for (const v of visitors.rows) byToken.set(v.token, [...(byToken.get(v.token) ?? []), v])

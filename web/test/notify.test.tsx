@@ -65,7 +65,7 @@ describe('notifications settings', () => {
     try {
       renderIt(<NotificationsCard boat={boat()} />)
       const list = await screen.findByRole('list', { name: 'Tellwind can tell you when' })
-      expect(list.querySelectorAll('li')).toHaveLength(10)
+      expect(list.querySelectorAll('li')).toHaveLength(11)
       expect(screen.queryByRole('checkbox')).toBeNull() // nothing looks switched on
       const turnOn = async () => {
         await userEvent.click(screen.getByRole('button', { name: 'Turn on notifications' }))
@@ -120,7 +120,7 @@ describe('share page bell', () => {
     renderIt(<ShareNotify token="tok" boatName="Blue Haven" />)
     await userEvent.click(screen.getByRole('button', { name: 'Get notifications' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
-    expect(screen.getByText(/when Blue Haven leaves, arrives or enters another country/)).toBeTruthy()
+    expect(screen.getByText(/when Blue Haven leaves, arrives, changes its destination or enters another country/)).toBeTruthy()
     expect(screen.getByText('This browser cannot show notifications.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Turn on notifications' })).toBeNull()
   })

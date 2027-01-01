@@ -307,8 +307,8 @@ export type EngineSetting = {
   threshold: number
 }
 
-/** What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes; `borderCrossed` (0.23) = under way into another country (off until chosen, also for the server channels); `passageOutlook` = what to expect on the way to the destination, right after leaving; `passageWorse` = the forecast for the rest of the way got worse (both off until chosen; who has `passageWorse` gets no `weather` while that way is watched). Visitors on share pages may get departed, arrived and borderCrossed only. */
-export type NotifyKind = "offline" | "online" | "departed" | "arrived" | "batteryLow" | "weather" | "noDestination" | "borderCrossed" | "passageOutlook" | "passageWorse"
+/** What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes; `borderCrossed` (0.23) = under way into another country (off until chosen, also for the server channels); `passageOutlook` = what to expect on the way to the destination, right after leaving; `passageWorse` = the forecast for the rest of the way got worse (both off until chosen; who has `passageWorse` gets no `weather` while that way is watched); `boundFor` = another destination while under way, once it has stood for two minutes (off until chosen; who has `passageOutlook` too gets both in one message). Visitors on share pages may get departed, arrived, borderCrossed and boundFor only. */
+export type NotifyKind = "offline" | "online" | "departed" | "arrived" | "batteryLow" | "weather" | "noDestination" | "borderCrossed" | "passageOutlook" | "passageWorse" | "boundFor"
 
 export type NotifyEvents = {
   offline: boolean
@@ -321,6 +321,7 @@ export type NotifyEvents = {
   borderCrossed: boolean
   passageOutlook: boolean
   passageWorse: boolean
+  boundFor: boolean
 }
 
 export type WeatherAlertSettings = {
@@ -751,6 +752,7 @@ export type NotifySettingsInput = {
     borderCrossed?: boolean
     passageOutlook?: boolean
     passageWorse?: boolean
+    boundFor?: boolean
   }
   weather?: {
     gustKn?: number
@@ -3927,6 +3929,19 @@ export interface Operations {
     response: OnTheWay
     responseKind: 'json'
   }
+  rateDrawnLine: {
+    method: 'POST'
+    path: '/api/v1/boats/{boatId}/routes/drawn/weather'
+    params: {
+      boatId: string
+    }
+    query: {}
+    body: DrawnLine
+    response: {
+      rating: RouteRating
+    }
+    responseKind: 'json'
+  }
   suggestRoute: {
     method: 'POST'
     path: '/api/v1/boats/{boatId}/routes/suggest'
@@ -4359,6 +4374,7 @@ export const operations = {
   routeFromTrack: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/from-track', responseKind: 'json' },
   drawRoute: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/drawn', responseKind: 'json' },
   checkDrawnWay: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/drawn/way', responseKind: 'json' },
+  rateDrawnLine: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/drawn/weather', responseKind: 'json' },
   suggestRoute: { method: 'POST', path: '/api/v1/boats/{boatId}/routes/suggest', responseKind: 'json' },
   changeRouteLine: { method: 'PUT', path: '/api/v1/boats/{boatId}/routes/{routeId}/line', responseKind: 'json' },
   getRouteHistory: { method: 'GET', path: '/api/v1/boats/{boatId}/routes/{routeId}/sailings', responseKind: 'json' },

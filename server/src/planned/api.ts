@@ -71,6 +71,8 @@ const REGISTER_MS = 20_000
 /** A line being drawn is checked for bridges and locks up to this length (m); once saved, any is. */
 const WAY_CHECK_MAX_M = 2_000_000
 const WAY_CHECKS_PER_MINUTE = 60
+/** Each line is a forecast of its own. */
+const LINE_FORECASTS_PER_MINUTE = 15
 /** The web app asks again after every new line, up to 40 times a minute; how many searches run and wait is limited by the suggester. */
 const SUGGESTIONS_PER_MINUTE = 120
 const WATER_PER_MINUTE = 60
@@ -507,6 +509,37 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     } finally {
       clearTimeout(timer)
     }
+  })
+
+  // how demanding a line from the boat is, left now (2027-01-01): beside the destination's own in the comparison, so at the same speed and with the
+  // locks and bridges. Nothing is stored
+  const lineWeatherLimit = new RateLimiter(LINE_FORECASTS_PER_MINUTE)
+  app.post(`${base}/drawn/weather`, { ...auth, bodyLimit: LINE_BYTES }, async (req) => {
+    const boat = await boatFor(req)
+    const line = lineOf(validBody<{ coordinates: number[][] }>(validateWayCheck, req.body).coordinates)
+    const points = routePoints(line)
+    const length = points.at(-1)?.along ?? 0
+    if (length > WAY_CHECK_MAX_M) throw new HttpError(422, 'too_long', `coordinates: at most ${WAY_CHECK_MAX_M / 1000} km`)
+    const wait = lineWeatherLimit.hit(currentUser(req).id)
+    if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
+    if (!opts.routeForecasts) throw unavailable()
+    // the line was just looked at, its tiles are there; not in time: without the stops
+    const passed = seamap && opts.seamapTiles ? drawnOnTheWay(pool, opts.seamapTiles, boat.id, line, boat.details, AbortSignal.timeout(CLEAR_MS)).catch(() => WAY_OFF) : WAY_OFF
+    const [own, way, forecast] = await Promise.all([
+      ownSpeed(pool, boat.id),
+      passed,
+      opts.routeForecasts.forecast(points).catch((err: Error) => {
+        req.log.warn({ err: { message: err.message } }, 'weather along a drawn line failed')
+        throw unavailable()
+      }),
+    ])
+    const first = forecast.series.times[0]
+    if (!first) throw unavailable()
+    const speed = Math.min(PLANNING_SPEED.max, own ?? boat.planningSpeed ?? DEFAULT_PLANNING_SPEED)
+    const choice = { speed, reverse: false, from: 0 }
+    const clock = routeClock(points, null, { ...choice, stops: stopsOf(way, length, choice) })
+    const { rating } = passage(points, forecast.series, { depart: new Date(Math.max(Date.now(), first.getTime())), ...choice, clock, rateOnly: true })
+    return { rating }
   })
 
   // a line between two places, by the depths (0.33): an offer for the editor, nothing is stored but the tiles

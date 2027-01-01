@@ -8,8 +8,8 @@ import { t } from '../i18n/index.ts'
 import { currentSubscription, needsHomeScreen, permission, pushErrorText, pushSupported, subscribe, subscriptionJson } from '../notify/push.ts'
 import { KindChecks } from '../settings/NotificationsCard.tsx'
 
-/** Visitors may only hear when the boat leaves and arrives (owner's decision). */
-const VISITOR_KINDS: NotifyKind[] = ['departed', 'borderCrossed', 'arrived']
+/** All that visitors may hear of (owner's decisions). */
+const VISITOR_KINDS: NotifyKind[] = ['departed', 'boundFor', 'borderCrossed', 'arrived']
 
 /**
  * The bell in a live share page's top bar (release 0.14): visitors turn on notifications when the boat

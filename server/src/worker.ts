@@ -320,6 +320,7 @@ export class BackgroundWorker {
         dispatchers: this.#dispatchers,
         log: this.#log,
         now,
+        ...(this.#passageAlerts ? { outlook: (boatId: string) => this.#passageAlerts!.outlook(boatId, this.#log, now) } : {}),
       })
       // after the events (a shared track's arrival still reaches its visitors): subscriptions end with their
       // share (trip over, track finished, link expired)

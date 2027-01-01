@@ -903,7 +903,7 @@ Good to know:
   the way ahead dashed on the map. More than 5 nm off the route it shows only the name. While the
   boat is offline the route and ETA stay, marked with their time, and the distance is hidden.
   **Changing your mind under way:** the pencil beside the destination lists the places you know, or tap any spot on the map
-  and *Sail here*. Tellwind shows the new distance and arrival beside the current ones and changes nothing until you press
+  and *Sail here*. Tellwind shows the new distance, arrival and level beside the current ones and changes nothing until you press
   *Sail to …*. It takes a saved route that leads there from where you are; otherwise it suggests a way (with suggested routes
   switched on and your draft entered) or draws a straight line for you to change. Such a route goes by itself after you arrive
   or change again, unless you choose *Keep route* on its page. A course on the instruments stays as it is until you
@@ -1379,8 +1379,9 @@ shows each one with its text:
 | **Leaves** | A track has begun (after about 0.25 nm, so moving to another berth never counts). It names where, the destination when one is set and how far that is; visitors also read when the boat will be there. |
 | **No destination** | Owner and crew: the boat left without a destination while a share link is live (a trip that is on, or a shared track under way) and the boat has routes. The message opens the dashboard's destination picker. |
 | **Enters another country** | Under way, the boat's position belongs to another country than before (*Blue Haven is in Germany*): on land, rivers and canals the country it lies in, at sea the country whose waters it lies in (international waters in between are no country). Then quiet for 30 minutes, for a river along a border. Off until chosen, also for the server channels. |
-| **Passage outlook** | Owner and crew, with a destination set: right after leaving (or when the destination is set under way), the level, the main alerts and how long it takes. Opens the dashboard's *Passage* tab on *Ahead*. Off until chosen, also for the server channels. |
+| **Passage outlook** | Owner and crew, with a destination set: right after leaving (or two minutes after the destination is set or changed under way), the level, the main alerts and how long it takes. Opens the dashboard's *Passage* tab on *Ahead*. Off until chosen, also for the server channels. |
 | **Forecast on the way gets worse** | Owner and crew, under way to a destination: the level for the rest of the way rises above the highest one told on this passage, there is a new alert (strong wind or gusts, sea, thunderstorms, wind against tide, short chop, poor visibility, arrival after dark), or wind or gusts are at least 8 kn stronger than last told. Each alert once per passage; nothing when it eases. Looked at every 30 minutes, from the boat's position at its own speed, not while it is offline. Opens *Ahead* too. Off until chosen, also for the server channels. For planning, not for navigation. |
+| **Destination changes** | Owner, crew and visitors: under way the destination was set or changed, and has stood for two minutes. It names the place, how far and when the boat will be there; whoever also gets the passage outlook has both in one message. Another route to the same place is no news. Off until chosen, also for the server channels. |
 | **Arrives** | The boat has been still for 5 minutes (near a lock or opening bridge up to 30), also when it went offline right on arrival. It names where. |
 | **Offline / back online** | Offline when the next upload is overdue (see [How tracks are made](#how-tracks-are-made)): it says where the boat lies and how its batteries were (at most two); "back online" only after an "offline" was sent. |
 | **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). A battery that reports only its voltage (e.g. the starter, or a boat without a battery monitor): below 11.9 V, again after it was above 12.4 V (24 V systems: 23.8 / 24.8 V). |
@@ -1394,7 +1395,7 @@ HTTPS (or `localhost`). The server makes its own key pair for this on the first 
 messages go through your browser's push service (Google, Apple, Mozilla), encrypted.
 
 **For visitors.** While a shared trip is on or a shared track is under way, the share page has a bell
-in its top bar: visitors can get told when the boat leaves, arrives and enters another country, nothing else, until the
+in its top bar: visitors can get told when the boat leaves, arrives, changes its destination and enters another country, nothing else, until the
 trip or track is over or the link is deleted.
 
 **Weather warnings** are set in the same tab (owner): the gust threshold and thunderstorms. The

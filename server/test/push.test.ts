@@ -82,7 +82,7 @@ describe('Web Push (API)', () => {
     expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params })).body).toEqual({
       // the border crossing (0.23) and the passage are off until the owner chooses it
       serverChannels: true,
-      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true, weather: true, noDestination: true, borderCrossed: false, passageOutlook: false, passageWorse: false },
+      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true, weather: true, noDestination: true, borderCrossed: false, passageOutlook: false, passageWorse: false, boundFor: false },
       weather: { gustKn: 25, thunder: true },
     })
     const put = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { online: false } } })
@@ -312,6 +312,31 @@ describe('Web Push for visitors of a share link', () => {
     const ahead = { distance: 45 * 1852, arrive: new Date(Date.now() + 9 * 3600_000) }
     await new Spy({ pool, log: quiet }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'departed', place: null, destination: { name: 'Laboe', country: 'DE' }, ahead })
     expect(sent).toEqual(['boats: To Laboe, 45 nm to go.', 'share: To Laboe, 45 nm, there in about 9 hours.'])
+  })
+
+  it('another destination reaches visitors once, without the outlook, which only owner and crew get; on a track too', async () => {
+    const share = await tripShare(HOUR, HOUR)
+    await call(url, '/api/v1/shared/{token}/push', { params: { token: share.token }, method: 'PUT', body: { subscription: browserSubscription(), events: ['boundFor', 'passageOutlook'] } })
+    const { rows } = await pool.query<{ id: string }>(
+      `INSERT INTO tracks (boat_id, start_ts, end_ts, geom, point_count, distance_m, start_position, end_position, ended)
+       VALUES ($1, now() - interval '2 hours', now(), 'LINESTRING(10 54, 10 54.1)', 2, 11000, 'POINT(10 54)', 'POINT(10 54.1)', false) RETURNING id::text`,
+      [boatId],
+    )
+    const track = await createShare(pool, boatId, { trackId: rows[0]!.id }, null)
+    await call(url, '/api/v1/shared/{token}/push', { params: { token: track.token }, method: 'PUT', body: { subscription: browserSubscription(), events: ['boundFor'] } })
+    const sent: string[] = []
+    class Spy extends WebPush {
+      override async deliver(_rows: never, payload: { url: string; title: string }) {
+        sent.push(`${payload.url.split('/')[1]}: ${payload.title}`)
+        return []
+      }
+    }
+    const push = new Spy({ pool, log: quiet })
+    const event = { kind: 'boundFor' as const, place: { name: 'Marstal', country: 'DK' } }
+    await push.send({ id: boatId, name: 'Blue Haven' }, { ...event, outlook: { level: 3, warnings: [], arrive: null } }, { kind: 'passageOutlook', on: true })
+    expect(sent).toEqual([])
+    await push.send({ id: boatId, name: 'Blue Haven' }, event, { kind: 'passageOutlook', on: false })
+    expect(sent).toEqual(['share: Now bound for Marstal', 'share: Now bound for Marstal'])
   })
 
   it('two warnings or two batteries never replace each other; offline and online do', () => {

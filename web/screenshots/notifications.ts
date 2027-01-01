@@ -40,6 +40,8 @@ const border: NotifyEvent = { kind: 'borderCrossed', from: 'DE', to: 'DK', at: i
 const arrived: NotifyEvent = { kind: 'arrived', place, at: inHours(9.1), sailed: { distance: 46 * NM, ms: 9 * 3600_000 } }
 const since = inHours(-0.25)
 const left: NotifyEvent = { kind: 'departed', place: laboe, destination: place, since, ahead: { distance: 45 * NM, arrive: inHours(9) } }
+const marstal = { name: 'Marstal', country: 'DK' }
+const bound: NotifyEvent = { kind: 'boundFor', place: marstal, ahead: { distance: 21 * NM, arrive: inHours(5) } }
 const moored = { moored: true, place: laboe }
 
 /** One picture per kind: its cases, each with a caption ('' for a single one). */
@@ -57,6 +59,10 @@ const PICTURES: Record<string, Array<[caption: string, event: NotifyEvent, visit
   worse: [
     ['A higher level', { kind: 'passageWorse', place, level: 4, raised: true, warnings: [alert('wind', 5, { peak: 26 * KNOT, counts: true }), alert('gusts', 5, { peak: 33 * KNOT })] }],
     ['The same level, a new alert', thunder],
+  ],
+  bound: [
+    ['Owner, crew and visitors', bound],
+    ['Together with the outlook', { ...bound, outlook: { level: 2, warnings: [alert('upwind', 2, { distance: 4 * NM })], arrive: inHours(5) } }],
   ],
   'no-destination': [['', { kind: 'noDestination' }]],
   border: [

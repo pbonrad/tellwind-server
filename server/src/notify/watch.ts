@@ -6,7 +6,8 @@ import { placeAt, type Geocoder, type Place } from '../tracks/geocode.ts'
 import { HOME_RADIUS, type TrackParams } from '../tracks/params.ts'
 import { getBoatStatus } from '../tracks/status.ts'
 import { wayAhead } from '../planned/destination.ts'
-import { diffAlerts, type AlertSnapshot, type Ahead, type AlertState, type Dispatcher, type NotifyEvent } from './events.ts'
+import { boundNews, boundNow, type BoundState } from './bound.ts'
+import { diffAlerts, type Audience, type AlertSnapshot, type Ahead, type AlertState, type Dispatcher, type NotifyEvent, type Outlook } from './events.ts'
 
 const SOC = /^electrical\.batteries\.([^.]+)\.capacity\.stateOfCharge$/
 const VOLTAGE = /^electrical\.batteries\.([^.]+)\.voltage$/
@@ -96,6 +97,8 @@ export async function watchBoats(
     dispatchers: Dispatcher[]
     log: Pick<FastifyBaseLogger, 'info' | 'warn'>
     now: Date
+    /** What to expect on the passage to another destination (passage-alerts.ts), told by this step then; null: not known. */
+    outlook?: (boatId: string) => Promise<Outlook | null>
   },
 ): Promise<WatchResult> {
   const { rows: boats } = await pool.query<{
@@ -107,8 +110,9 @@ export async function watchBoats(
     country: string | null
     border_notified_at: Date | null
     offline_since: Date | null
+    bound: BoundState | null
   }>(
-    `SELECT b.id::text, coalesce(b.name, 'Boat') AS name, a.online, a.moving, a.battery_low, a.country, a.border_notified_at, a.offline_since
+    `SELECT b.id::text, coalesce(b.name, 'Boat') AS name, a.online, a.moving, a.battery_low, a.country, a.border_notified_at, a.offline_since, a.bound
        FROM boats b LEFT JOIN boat_alerts a ON a.boat_id = b.id
       WHERE EXISTS (SELECT 1 FROM ingest_batches i WHERE i.boat_id = b.id AND i.import_id IS NULL)`,
   )
@@ -174,8 +178,41 @@ export async function watchBoats(
       opts.log.info({ boatId: boat.id, event: event.kind }, 'notification')
       await dispatch(opts.dispatchers, { id: boat.id, name: boat.name }, event, opts.log)
     }
+    count += await watchBound(pool, boat, { moving: state.moving === true, online: snapshot.online }, opts)
   }
   return { boats: boats.length, events: count }
+}
+
+/** Another destination while under way (bound.ts): tells it, and returns how many events that were. Not while offline: when the boat will be there would be a guess. */
+async function watchBound(
+  pool: Pool,
+  boat: { id: string; name: string; bound: BoundState | null },
+  { moving, online }: { moving: boolean; online: boolean },
+  opts: Parameters<typeof watchBoats>[1],
+): Promise<number> {
+  const store = (bound: BoundState | null) => pool.query('UPDATE boat_alerts SET bound = $2 WHERE boat_id = $1', [boat.id, bound && JSON.stringify(bound)])
+  if (!moving) {
+    if (boat.bound) await store(null)
+    return 0
+  }
+  if (!online) return 0
+  const now = await boundNow(pool, boat.id)
+  const { state, news } = boundNews(boat.bound, now, opts.now)
+  if (!boat.bound || news) await store(state)
+  if (!news || !now) return 0
+  const wants = async (kind: 'boundFor' | 'passageOutlook') => (await Promise.all(opts.dispatchers.map((d) => d.wants(boat.id, kind)))).some(Boolean)
+  if (!(await wants('boundFor'))) return 0
+  const way = await aheadOf(pool, boat.id, opts.now)
+  const place = now.place ?? (await placeAt(pool, opts.geocoder, boat.id, now.position.latitude, now.position.longitude, HOME_RADIUS))
+  const event: NotifyEvent = { kind: 'boundFor', place, ...(way ? { ahead: way.ahead } : {}) }
+  const outlook = (await wants('passageOutlook')) ? await opts.outlook?.(boat.id) : null
+  // who gets both hears of the passage in one message
+  const sends: Array<[NotifyEvent, Audience?]> = outlook
+    ? [[{ ...event, outlook }, { kind: 'passageOutlook', on: true }], [event, { kind: 'passageOutlook', on: false }], [{ kind: 'passageOutlook', place, ...outlook }, { kind: 'boundFor', on: false }]]
+    : [[event]]
+  opts.log.info({ boatId: boat.id, event: event.kind }, 'notification')
+  for (const [e, audience] of sends) await dispatch(opts.dispatchers, { id: boat.id, name: boat.name }, e, opts.log, audience)
+  return 1
 }
 
 /** The way to the destination as the dashboard and share pages show it; null without one, or away from its route. */
@@ -219,10 +256,10 @@ export async function destinationOnDeparture(pool: Pool, boatId: string, now: Da
   return { destination: row.open ? row.place : null, remind: !row.open && row.routes && row.shared }
 }
 
-async function dispatch(dispatchers: Dispatcher[], boat: { id: string; name: string }, event: NotifyEvent, log: Pick<FastifyBaseLogger, 'warn'>) {
+async function dispatch(dispatchers: Dispatcher[], boat: { id: string; name: string }, event: NotifyEvent, log: Pick<FastifyBaseLogger, 'warn'>, audience?: Audience) {
   for (const d of dispatchers) {
     try {
-      await d.send(boat, event)
+      await d.send(boat, event, audience)
     } catch (err) {
       log.warn({ err: { message: (err as Error).message }, boatId: boat.id, event: event.kind }, 'notification not sent')
     }

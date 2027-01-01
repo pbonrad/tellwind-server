@@ -338,6 +338,18 @@ export function useDrawnWay(boatId: string, points: Array<[number, number]>, cha
   }
 }
 
+/** How demanding a line from the boat is, left now; `line` null: not settled yet. Without an answer nothing is said of it. */
+export function useDrawnLevel(boatId: string, line: number[][] | null) {
+  return useQuery({
+    enabled: line !== null,
+    queryKey: ['drawnLevel', boatId, line],
+    queryFn: ({ signal }) => api('rateDrawnLine', { params: { boatId }, body: { coordinates: line! }, signal }),
+    select: (a) => a.rating.level,
+    staleTime: 10 * 60_000,
+    retry: false,
+  }).data
+}
+
 /** A line drawn on the map as a new route; `copyOf`: drawn from that route. */
 export function useDrawRoute(boatId: string) {
   const client = useQueryClient()

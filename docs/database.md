@@ -131,6 +131,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   made every route and track with a lock due again, for lock names from the canal, gates or bridge and for the anchor.
 - `boat_alerts.country`, `border_notified_at` (migration 0040, release 0.23): the country the boat was last in (the
   latest fix; international waters keep it) and when a `borderCrossed` notification was last sent (30 min of quiet).
+- `boat_alerts.bound` (0083): where the boat was last said to be bound for on this passage, `{place: {place, position} | null}`; NULL while not under way.
 - `boat_alerts.offline_since` (migration 0050): the last upload before the "offline" that was sent, for "was offline for 3 hours"; NULL while online.
 - `boat_alerts.passage` (migration 0047): what was told about the passage under way, `{routeId, reverse, level, kinds, peaks}`
   (the highest level, every alert and the strongest wind and gusts told, m/s; `peaks` missing in older states); NULL once the boat has arrived or has no destination. `boat_alerts.weather`

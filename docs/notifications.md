@@ -17,6 +17,7 @@ device shows them in its own style.
 | [The boat leaves](#the-boat-leaves) | Owner, crew, visitors | Dashboard | Normal |
 | [What to expect on the passage](#what-to-expect-on-the-passage) | Owner, crew | *Passage* tab | Normal |
 | [The forecast on the way gets worse](#the-forecast-on-the-way-gets-worse) | Owner, crew | *Passage* tab | High |
+| [Another destination](#another-destination) | Owner, crew, visitors | *Passage* tab | Normal |
 | [No destination set](#no-destination-set) | Owner, crew | Destination picker | Low |
 | [The boat enters another country](#the-boat-enters-another-country) | Owner, crew, visitors | Dashboard | Normal |
 | [The boat arrives](#the-boat-arrives) | Owner, crew, visitors | Dashboard | Normal |
@@ -28,8 +29,8 @@ device shows them in its own style.
 - **Visitors** are people following a share link. They get the same words, except that "left" also tells them when
   the boat will be there. A tap opens the share page. It ends with the trip or track.
 - **On a phone or computer**, turning notifications on selects all of them; each device then picks its own.
-- **Through ntfy or Apprise**, the outlook, "gets worse" and "another country" are off until the owner selects them.
-  The same goes for devices set up before these three existed.
+- **Through ntfy or Apprise**, the outlook, "gets worse", "another destination" and "another country" are off until the
+  owner selects them. The same goes for devices set up before these existed.
 - **New ones replace old ones** only where they belong together: "arrived" replaces "left", "online again" replaces
   "offline", and a newer message about the same thing replaces the older one. Through ntfy and Apprise all of them stay.
 - **If a message can't be sent**, for example because the internet connection is down, Tellwind tries again for about two
@@ -58,7 +59,8 @@ only says when and where from.
 and when the boat will be there. If a lock or bridge on the way will be closed for more than two hours when the boat gets there, it says that
 instead of the arrival. [All the phrases](#phrases-for-the-forecast-on-the-way) are listed below.
 
-**Comes** right after leaving with a destination set, or when a destination is set or changed under way.
+**Comes** right after leaving with a destination set, or two minutes after it is set or changed under way, then in one message with
+[another destination](#another-destination) if you get that too.
 
 ## The forecast on the way gets worse
 
@@ -75,6 +77,16 @@ If no single alert is behind it, it says when the boat will be there.
 
 Tellwind looks every 30 minutes, but not while the boat is offline. Each alert comes once per passage, and nothing
 comes when the forecast eases.
+
+## Another destination
+
+<img src="screenshots/notification-bound.png" alt="Now bound for Marstal. Blue Haven: 21 nm to go, there around 14:00. Together with the outlook: Now bound for Marstal: Light. Upwind for 4 nm, there around 14:00." width="440">
+
+**Says** where the boat is going now, how far it is and when it will be there. If you also get the
+[outlook](#what-to-expect-on-the-passage), it says how demanding the new passage is and what to expect instead of the distance.
+
+**Comes** under way, two minutes after the destination was set or changed, so a slip corrected at once stays quiet. Another route to the
+same place is no news, nor is removing the destination. While the boat is offline it waits until it is online again.
 
 ## No destination set
 

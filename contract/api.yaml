@@ -2359,6 +2359,39 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/Unavailable' }
 
+  /api/v1/boats/{boatId}/routes/drawn/weather:
+    parameters: [{ $ref: '#/components/parameters/boatId' }]
+    post:
+      operationId: rateDrawnLine
+      description: >-
+        How demanding a line from the boat is when it leaves now (owner and crew; for planning, not for navigation): the forecast for it rated as the way
+        ahead to the destination (`getDestinationWeather`), at the same speed and with the locks and bridges that have to open. Nothing is stored.
+        At most 15 a minute per user. 422 `too_long`: over 2000 km.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DrawnLine' }
+      responses:
+        '200':
+          description: Its rating.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [rating]
+                properties:
+                  rating: { $ref: '#/components/schemas/RouteRating' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
   /api/v1/boats/{boatId}/routes/suggest:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     post:
@@ -3386,13 +3419,13 @@ components:
 
     NotifyKind:
       type: string
-      enum: [offline, online, departed, arrived, batteryLow, weather, noDestination, borderCrossed, passageOutlook, passageWorse]
-      description: What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes; `borderCrossed` (0.23) = under way into another country (off until chosen, also for the server channels); `passageOutlook` = what to expect on the way to the destination, right after leaving; `passageWorse` = the forecast for the rest of the way got worse (both off until chosen; who has `passageWorse` gets no `weather` while that way is watched). Visitors on share pages may get departed, arrived and borderCrossed only.
+      enum: [offline, online, departed, arrived, batteryLow, weather, noDestination, borderCrossed, passageOutlook, passageWorse, boundFor]
+      description: What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes; `borderCrossed` (0.23) = under way into another country (off until chosen, also for the server channels); `passageOutlook` = what to expect on the way to the destination, right after leaving; `passageWorse` = the forecast for the rest of the way got worse (both off until chosen; who has `passageWorse` gets no `weather` while that way is watched); `boundFor` = another destination while under way, once it has stood for two minutes (off until chosen; who has `passageOutlook` too gets both in one message). Visitors on share pages may get departed, arrived, borderCrossed and boundFor only.
 
     NotifyEvents:
       type: object
       additionalProperties: false
-      required: [offline, online, departed, arrived, batteryLow, weather, noDestination, borderCrossed, passageOutlook, passageWorse]
+      required: [offline, online, departed, arrived, batteryLow, weather, noDestination, borderCrossed, passageOutlook, passageWorse, boundFor]
       properties:
         offline: { type: boolean }
         online: { type: boolean }
@@ -3404,6 +3437,7 @@ components:
         borderCrossed: { type: boolean }
         passageOutlook: { type: boolean }
         passageWorse: { type: boolean }
+        boundFor: { type: boolean }
 
     WeatherAlertSettings:
       type: object
@@ -3845,6 +3879,7 @@ components:
             borderCrossed: { type: boolean }
             passageOutlook: { type: boolean }
             passageWorse: { type: boolean }
+            boundFor: { type: boolean }
         weather:
           type: object
           additionalProperties: false

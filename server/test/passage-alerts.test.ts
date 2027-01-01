@@ -4,6 +4,7 @@ import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
 import { linkQuery, VISITOR_KINDS, type Audience, type Dispatcher, type NotifyEvent, type NotifyKind } from '../src/notify/events.ts'
 import { inAbout, messageFor } from '../src/notify/messages.ts'
+import { boundNews } from '../src/notify/bound.ts'
 import { passageNews, type PassageState } from '../src/notify/passage.ts'
 import { WEATHER_CHECK_MS } from '../src/notify/weather-alerts.ts'
 import { removeDestination, setDestination } from '../src/planned/destination.ts'
@@ -162,6 +163,37 @@ describe('passage messages', () => {
   })
 })
 
+describe('now bound for', () => {
+  const end = (name: string | null, latitude: number) => ({ place: name ? { name, country: 'DK' } : null, position: { latitude, longitude: 10 } })
+  const ago = (minutes: number) => ({ setAt: new Date(NOW.getTime() - minutes * MIN) })
+
+  it('only another place that has stood for two minutes', () => {
+    const a = end('Marstal', 54.85)
+    const told = { place: a }
+    expect(boundNews(null, { ...a, ...ago(0) }, NOW)).toEqual({ state: told, news: false, waiting: false })
+    expect(boundNews(null, null, NOW)).toEqual({ state: { place: null }, news: false, waiting: false })
+    expect(boundNews(told, null, NOW)).toEqual({ state: told, news: false, waiting: false })
+    expect(boundNews(told, { ...end(null, 54.851), ...ago(9) }, NOW).news).toBe(false)
+    const b = end('Ærøskøbing', 54.89)
+    expect(boundNews(told, { ...b, ...ago(1) }, NOW)).toEqual({ state: told, news: false, waiting: true })
+    expect(boundNews(told, { ...b, ...ago(2) }, NOW)).toEqual({ state: { place: b }, news: true, waiting: false })
+    expect(boundNews({ place: null }, { ...b, ...ago(2) }, NOW).news).toBe(true)
+  })
+
+  it('says where to, how far and when; with the outlook how demanding instead', () => {
+    const text = (over: Partial<Extract<NotifyEvent, { kind: 'boundFor' }>>) => {
+      const m = messageFor('Blue Haven', { kind: 'boundFor', place: { name: 'Marstal', country: 'DK' }, ...over }, undefined, NOW)
+      return [m.title, m.body]
+    }
+    const ahead = { distance: 12 * 1852, arrive: new Date(NOW.getTime() + 3 * HOUR) }
+    expect(text({ ahead })).toEqual(['Now bound for Marstal', 'Blue Haven: 12 nm to go, there in about 3 hours.'])
+    expect(text({ ahead: { ...ahead, arrive: null } })[1]).toBe('Blue Haven: 12 nm to go.')
+    expect(text({})[1]).toBe('Blue Haven: the destination was changed.')
+    expect(text({ place: null, ahead })).toEqual(['Blue Haven has a new destination', '12 nm to go, there in about 3 hours.'])
+    expect(text({ ahead, outlook: { level: 3, warnings: [warning('gusts', { peak: 27 * KNOT })], arrive: ahead.arrive } })).toEqual(['Now bound for Marstal: Sustained', 'Blue Haven: gusts up to 27 kn. There in about 3 hours.'])
+  })
+})
+
 describe('passage notifications (worker)', () => {
   const BOAT = 'urn:mrn:signalk:uuid:dddddddd-0000-0000-0000-0000000000a1'
   const quiet = { info() {}, warn() {}, error() {}, debug() {} }
@@ -177,6 +209,8 @@ describe('passage notifications (worker)', () => {
   /** Two people: one with every kind, one who never chose the passage kinds. */
   let all: NotifyEvent[]
   let old: NotifyEvent[]
+  /** And one who wants the outlook but not where to. */
+  let outlookOnly: NotifyEvent[]
 
   const person = (has: (kind: NotifyKind) => boolean, inbox: () => NotifyEvent[]): Dispatcher => ({
     async send(_boat, event, audience?: Audience) {
@@ -217,13 +251,14 @@ describe('passage notifications (worker)', () => {
     here = {}
     all = []
     old = []
+    outlookOnly = []
     worker = new BackgroundWorker({
       pool,
       log: quiet,
       weatherNow,
       // a new forecast every time: the hourly cache is route-weather.test.ts's
       routeForecasts: { forecast: async (points: never) => new RouteForecasts(service, () => clock).forecast(points) } as unknown as RouteForecasts,
-      dispatchers: [person(() => true, () => all), person((k) => !k.startsWith('passage'), () => old)],
+      dispatchers: [person(() => true, () => all), person((k) => !k.startsWith('passage'), () => old), person((k) => k === 'passageOutlook', () => outlookOnly)],
     })
   })
 
@@ -304,7 +339,11 @@ describe('passage notifications (worker)', () => {
     const { id, all: left } = await depart(false)
     expect(left).toEqual(['departed'])
     await setDestination(pool, boatId, id, false)
-    expect((await run()).all).toEqual(['passageOutlook'])
+    expect((await run()).all).toEqual([]) // it may have been a slip
+    clock += 3 * MIN
+    const set = await run()
+    expect(set.all).toEqual(['boundFor'])
+    expect(set.events[0]).toMatchObject({ outlook: { level: 1 } })
     await removeDestination(pool, boatId)
     expect((await run()).all).toEqual([])
     expect(await state()).toBeNull()
@@ -317,7 +356,83 @@ describe('passage notifications (worker)', () => {
     await pool.query(`INSERT INTO geocode_cache (key, result) VALUES ($1, '{"name": "Marstal", "country": "DK"}') ON CONFLICT (key) DO UPDATE SET result = EXCLUDED.result`, [
       `${(KIEL.lat + 30 * NM).toFixed(2)},${KIEL.lon.toFixed(2)}`,
     ])
-    expect((await run()).events[0]).toMatchObject({ kind: 'passageOutlook', place: { name: 'Marstal' } })
+    clock += 3 * MIN
+    expect((await run()).events[0]).toMatchObject({ kind: 'boundFor', place: { name: 'Marstal' } })
+    expect(outlookOnly.at(-1)).toMatchObject({ kind: 'passageOutlook', place: { name: 'Marstal' } })
+  })
+
+  describe('another destination under way', () => {
+    /** East of the boat, named. */
+    const other = async (name = 'Marstal', east = 0.4) => {
+      const north = KIEL.lat + miles * NM
+      const [saved] = await saveRoutes(pool, boatId, [{ creator: null, externalKey: null, coordinates: [[KIEL.lon, north], [KIEL.lon + east, north + 0.1]] }])
+      await updateRoute(pool, boatId, saved!.route.id, { endPlace: { name, country: 'DK' } })
+      return saved!.route.id
+    }
+    const bound = async () => (await pool.query('SELECT bound FROM boat_alerts WHERE boat_id = $1', [boatId])).rows[0].bound
+    const told = async () => {
+      outlookOnly = []
+      const out = await run()
+      return { ...out, only: outlookOnly }
+    }
+
+    it('told once it has stood for two minutes, with the outlook in the same message for who gets both', async () => {
+      await depart()
+      await setDestination(pool, boatId, await other(), false)
+      expect(await told()).toMatchObject({ all: [], old: [], only: [] })
+      clock += 3 * MIN
+      const now = await told()
+      expect([now.all, now.old, now.only.map((e) => e.kind)]).toEqual([['boundFor'], ['boundFor'], ['passageOutlook']])
+      expect(now.events[0]).toMatchObject({ place: { name: 'Marstal' }, outlook: { level: 1 } })
+      expect((now.events[0] as any).ahead.distance / 1852).toBeCloseTo(15, 0)
+      clock += MIN
+      expect(await told()).toMatchObject({ all: [], old: [], only: [] })
+    })
+
+    it('a slip corrected at once stays quiet, and so does another route to the same place', async () => {
+      const { id } = await depart()
+      await setDestination(pool, boatId, await other(), false)
+      await run()
+      await setDestination(pool, boatId, id, false)
+      clock += 3 * MIN
+      expect(await told()).toMatchObject({ all: [], old: [], only: [] })
+      const [round] = await saveRoutes(pool, boatId, [{ creator: null, externalKey: null, coordinates: [[KIEL.lon, KIEL.lat + miles * NM], [KIEL.lon + 0.1, KIEL.lat + 20 * NM], [KIEL.lon + 0.001, KIEL.lat + 40 * NM]] }])
+      await setDestination(pool, boatId, round!.route.id, false)
+      clock += 3 * MIN
+      expect((await told()).old).toEqual([]) // removed for a while, then set again: no news either
+      await removeDestination(pool, boatId)
+      await run()
+      await setDestination(pool, boatId, id, false)
+      clock += 3 * MIN
+      expect((await told()).old).toEqual([])
+    })
+
+    it('no forecast: told at once without it, the outlook follows by itself', async () => {
+      await depart()
+      await setDestination(pool, boatId, await other(), false)
+      fail = true
+      clock += 3 * MIN
+      const now = await told()
+      expect([now.all, now.old, now.only]).toEqual([['boundFor'], ['boundFor'], []])
+      expect(now.events[0]).not.toHaveProperty('outlook')
+      fail = false
+      clock += 5 * MIN
+      expect((await told()).all).toEqual(['passageOutlook'])
+    })
+
+    it('an update under way, and the next passage after arriving, begin anew', async () => {
+      await depart()
+      await pool.query('UPDATE boat_alerts SET bound = NULL')
+      expect((await told()).old).toEqual([])
+      expect(await bound()).toMatchObject({ place: { place: { name: 'Sønderborg' } } })
+      await store([fix(clock + 5 * MIN, miles, 0), fix(clock + 10 * MIN, miles, 0), fix(clock + 15 * MIN, miles, 0)])
+      clock += 15 * MIN
+      await run()
+      expect(await bound()).toBeNull()
+      await setDestination(pool, boatId, await other(), false) // moored: the next destination
+      clock += 3 * MIN
+      expect((await told()).old).toEqual([])
+    })
   })
 
   it('no forecast: tried again after five minutes, not every run', async () => {

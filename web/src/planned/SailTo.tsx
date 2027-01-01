@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import type { BoatWithStatus, Destination, KnownPlace, Position } from '../api/schema.gen.ts'
 import { boatName } from '../app/boats.ts'
@@ -15,7 +15,9 @@ import { distanceBetween } from '../map/geometry.ts'
 import { ErrorMessage, errorText, Loading, showError } from '../pages/misc.tsx'
 import { ChoiceList } from './Destination.tsx'
 import { lengthOf } from './editLine.ts'
-import { usePlaces, useRemoveDestination, useSailTo, useSetDestination, useUnderway } from './queries.ts'
+import { LevelBadge } from '../weather/WeatherOverview.tsx'
+import { destinationLevel } from './DestinationWeather.tsx'
+import { useDestinationWeather, useDrawnLevel, usePlaces, useRemoveDestination, useSailTo, useSetDestination, useUnderway } from './queries.ts'
 import { EditorBars, EditorPanel, LeaveGuard, MapWorking, useRouteEditor, type RouteEditor } from './RouteEditor.tsx'
 
 type Point = Pick<Position, 'latitude' | 'longitude'>
@@ -144,7 +146,7 @@ function Sail({ boat, position, destination, known, to }: { boat: BoatWithStatus
   const name = endOf(editor, known.places)
   const sail = {
     label: name ? t('destination.sailTo', { place: name }) : t('sail.here'),
-    compare: <Compare editor={editor} name={name} destination={destination} from={from} speed={known.speed} ownSpeed={known.ownSpeed} />,
+    compare: <Compare boatId={boat.id} editor={editor} name={name} destination={destination} from={from} speed={known.speed} ownSpeed={known.ownSpeed} />,
   }
   return (
     <div className="dash track-page route-page">
@@ -170,6 +172,11 @@ function Sail({ boat, position, destination, known, to }: { boat: BoatWithStatus
 /** Closest the map begins at the boat where the place is still to be picked. */
 const PICK_ZOOM = 9
 
+/** As on the dashboard; nothing until it is known. */
+function LevelNow({ boatId, destination }: { boatId: string; destination: Destination }) {
+  return <LevelBadge level={destinationLevel(useDestinationWeather(boatId, destination).data, destination)} />
+}
+
 /** What the line leads to: a place the boat knows, else the harbour mapped there. */
 function endOf({ drawing: { points }, way }: RouteEditor, places: KnownPlace[]): string | null {
   const end = points.length > 1 ? points.at(-1)! : null
@@ -179,25 +186,32 @@ function endOf({ drawing: { points }, way }: RouteEditor, places: KnownPlace[]):
   return place ? shortEndName(named(place)) : (harbour?.name ?? null)
 }
 
-/** Distance and arrival there and at the destination now, both at the speed of the dashboard's ETA and with the locks and bridges on the way. */
-function Compare({ editor, name, destination: d, from, speed, ownSpeed }: { editor: RouteEditor; name: string | null; destination: Destination | null; from: { ts: string }; speed: number; ownSpeed: boolean }) {
+/** Distance, arrival and how demanding it is, there and to the destination now: both at the speed of the dashboard's ETA and with the locks and bridges on the way. */
+function Compare({ boatId, editor, name, destination: d, from, speed, ownSpeed }: { boatId: string; editor: RouteEditor; name: string | null; destination: Destination | null; from: { ts: string }; speed: number; ownSpeed: boolean }) {
   const { points } = editor.drawing
   // nothing of the straight line while the way is being worked out
   const distance = editor.complete ? lengthOf(points) : null
   const arrive = distance !== null && editor.way.settled ? new Date(Date.parse(from.ts) + (distance / speed + (editor.way.way?.stopSeconds ?? 0)) * 1000) : null
+  const level = useDrawnLevel(boatId, arrive ? points : null)
   const now = new Date()
-  const row = (label: string, far: number | null, eta: string | null) => (
-    <tr>
-      <th scope="row">{label}</th>
-      <td>{far === null ? '' : formatDistance(far)}</td>
-      <td>{eta === null ? '' : t('destination.eta', { time: eta })}</td>
+  const row = (label: string, far: number | null, eta: string | null, rated: ReactNode) => (
+    <tr role="row">
+      <th scope="row" role="rowheader">
+        {label}
+      </th>
+      <td role="cell">{far === null ? '' : formatDistance(far)}</td>
+      <td role="cell" className="sail-eta">{eta === null ? '' : t('destination.eta', { time: eta })}</td>
+      <td role="cell" className="sail-level">
+        {rated}
+      </td>
     </tr>
   )
   return (
-    <table className="sail-compare" aria-label={t('sail.compare')}>
+    // its own roles: laid out as a grid it is no table to some browsers
+    <table role="table" className="sail-compare" aria-label={t('sail.compare')}>
       <tbody>
-        {row(name ?? t('sail.new'), distance, arrive && (ownSpeed ? formatEta : formatEtaAbout)(arrive, now))}
-        {d ? row(t('sail.now', { place: shortEndName(d) }), d.distance, d.eta ? formatEta(d.eta, now) : null) : null}
+        {row(name ?? t('sail.new'), distance, arrive && (ownSpeed ? formatEta : formatEtaAbout)(arrive, now), <LevelBadge level={level ?? null} />)}
+        {d ? row(t('sail.now', { place: shortEndName(d) }), d.distance, d.eta ? formatEta(d.eta, now) : null, <LevelNow boatId={boatId} destination={d} />) : null}
       </tbody>
     </table>
   )
