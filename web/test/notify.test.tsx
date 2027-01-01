@@ -23,15 +23,15 @@ const boat = (): BoatWithStatus => ({
 
 function fakeServer(serverChannels: boolean) {
   const calls: Array<{ method: string; path: string; body?: unknown }> = []
-  let events = { offline: true, online: true, departed: true, arrived: true, batteryLow: true }
+  let switches = { passages: true, boat: true }
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input), 'http://localhost').pathname
       const body = init?.body ? JSON.parse(String(init.body)) : undefined
       calls.push({ method: init?.method ?? 'GET', path, body })
-      if (init?.method === 'PUT') events = { ...events, ...body.events }
-      return new Response(JSON.stringify({ serverChannels, events }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      if (init?.method === 'PUT') switches = { ...switches, ...body.switches }
+      return new Response(JSON.stringify({ serverChannels, switches }), { status: 200, headers: { 'Content-Type': 'application/json' } })
     }),
   )
   return { calls }
@@ -64,9 +64,9 @@ describe('notifications settings', () => {
     vi.stubGlobal('fetch', fetched)
     try {
       renderIt(<NotificationsCard boat={boat()} />)
-      const list = await screen.findByRole('list', { name: 'Tellwind can tell you when' })
-      expect(list.querySelectorAll('li')).toHaveLength(11)
-      expect(screen.queryByRole('checkbox')).toBeNull() // nothing looks switched on
+      const list = await screen.findByRole('list', { name: 'Tellwind can tell you about' })
+      expect(list.querySelectorAll('li')).toHaveLength(2)
+      expect(screen.queryByRole('switch')).toBeNull() // nothing looks switched on
       const turnOn = async () => {
         await userEvent.click(screen.getByRole('button', { name: 'Turn on notifications' }))
         return screen.findByRole('alert')
@@ -94,22 +94,76 @@ describe('notifications settings', () => {
     expect(screen.getByRole('link', { name: /in Settings/ }).getAttribute('href')).toBe('/settings?tab=notifications')
   })
 
-  it('server channels: each checkbox saves at once', async () => {
+  /** A browser that is subscribed already; what this device gets, as the server keeps it. */
+  function subscribed(stored: string[] | null) {
+    const calls: Array<{ method: string; path: string; body: any }> = []
+    const sub = { endpoint: 'https://push.example/a', options: { applicationServerKey: new Uint8Array(3).buffer }, toJSON: () => ({ endpoint: 'https://push.example/a', keys: { p256dh: 'p', auth: 'a' } }), unsubscribe: async () => true }
+    const reg = { pushManager: { getSubscription: async () => sub, subscribe: async () => sub } }
+    vi.stubGlobal('PushManager', class {})
+    vi.stubGlobal('Notification', { permission: 'granted', requestPermission: async () => 'granted' })
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register: async () => reg, ready: Promise.resolve(reg), getRegistration: async () => reg } })
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'http://localhost').pathname
+      const method = init?.method ?? 'GET'
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      const shared = path.includes('/shared/')
+      const json = (status: number, answer: unknown) => new Response(JSON.stringify(answer), { status, headers: { 'Content-Type': 'application/json' } })
+      if (path.endsWith('/push/key')) return json(200, { publicKey: 'AAAA' })
+      if (method !== 'GET') calls.push({ method, path, body })
+      if (method === 'DELETE') stored = null
+      if (method === 'PUT') stored = body.switches ?? []
+      if (!stored) return method === 'DELETE' ? new Response(null, { status: 204 }) : json(404, { error: 'not_found', message: 'none' })
+      return shared ? new Response(null, { status: 204 }) : json(200, { switches: stored })
+    })
+    return calls
+  }
+  afterEach(() => {
+    delete (navigator as { serviceWorker?: unknown }).serviceWorker
+  })
+
+  it('this device: two switches; both off is off', async () => {
+    const calls = subscribed(['passages', 'boat'])
+    renderIt(<NotificationsCard boat={boat()} />)
+    expect(await screen.findAllByRole('switch')).toHaveLength(2)
+    await userEvent.click(screen.getByRole('switch', { name: /^Passages/ }))
+    await vi.waitFor(() => expect(screen.getByRole('switch', { name: /^Passages/ })).not.toBeChecked())
+    expect(calls.at(-1)).toMatchObject({ method: 'PUT', body: { switches: ['boat'] } })
+    await userEvent.click(screen.getByRole('switch', { name: /^Boat and warnings/ }))
+    expect(await screen.findByRole('button', { name: 'Turn on notifications' })).toBeTruthy()
+    expect(calls.at(-1)).toMatchObject({ method: 'DELETE' })
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on notifications' }))
+    await vi.waitFor(() => expect(calls.at(-1)).toMatchObject({ method: 'PUT', body: { switches: ['passages', 'boat'] } }))
+  })
+
+  it('a visitor turns them on or off, without a choice', async () => {
+    const { ShareNotify } = await import('../src/shares/ShareNotify.tsx')
+    const calls = subscribed(null)
+    renderIt(<ShareNotify token="tok" boatName="Blue Haven" />)
+    await userEvent.click(screen.getByRole('button', { name: 'Get notifications' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on notifications' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn off' }))
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(await screen.findByRole('button', { name: 'Turn on notifications' })).toBeTruthy()
+    expect(calls.map((c) => c.method)).toEqual(['PUT', 'DELETE'])
+    expect(Object.keys(calls[0]!.body)).toEqual(['subscription'])
+  })
+
+  it('server channels: each switch saves at once', async () => {
     const { calls } = fakeServer(true)
     renderIt(<ServerChannelsCard boat={boat()} />)
-    const online = await screen.findByRole('checkbox', { name: /online again/ })
-    expect((online as HTMLInputElement).checked).toBe(true)
-    await userEvent.click(online)
-    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PUT')).toBeDefined())
-    expect(calls.find((c) => c.method === 'PUT')).toEqual({ method: 'PUT', path: '/api/v1/boats/1/notify', body: { events: { online: false } } })
-    await vi.waitFor(() => expect((screen.getByRole('checkbox', { name: /online again/ }) as HTMLInputElement).checked).toBe(false))
+    const passages = await screen.findByRole('switch', { name: /^Passages/ })
+    expect(passages).toBeChecked()
+    await userEvent.click(passages)
+    await vi.waitFor(() => expect(screen.getByRole('switch', { name: /^Passages/ })).not.toBeChecked())
+    expect(calls.find((c) => c.method === 'PUT')).toEqual({ method: 'PUT', path: '/api/v1/boats/1/notify', body: { switches: { passages: false } } })
   })
 
   it('without NOTIFY_URLS the owner learns how to set them up', async () => {
     fakeServer(false)
     renderIt(<ServerChannelsCard boat={boat()} />)
     expect(await screen.findByText(/NOTIFY_URLS in its .env file/)).toBeTruthy()
-    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('switch')).toBeNull()
   })
 })
 
@@ -123,6 +177,15 @@ describe('share page bell', () => {
     expect(screen.getByText(/when Blue Haven leaves, arrives, changes its destination or enters another country/)).toBeTruthy()
     expect(screen.getByText('This browser cannot show notifications.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Turn on notifications' })).toBeNull()
+  })
+
+  it('a shared track has left already: nothing promised about leaving', async () => {
+    const { ShareNotify } = await import('../src/shares/ShareNotify.tsx')
+    fakeServer(false)
+    renderIt(<ShareNotify token="tok" boatName="Blue Haven" track />)
+    await userEvent.click(screen.getByRole('button', { name: 'Get notifications' }))
+    expect(screen.getByText(/when Blue Haven changes its destination, enters another country or arrives/)).toBeTruthy()
+    expect(screen.queryByText(/leaves/)).toBeNull()
   })
 })
 

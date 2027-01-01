@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Pool } from '../src/db.ts'
 import { storeBatch } from '../src/ingest/store.ts'
 import { createKey, upsertBoat } from '../src/keys.ts'
-import { linkQuery, VISITOR_KINDS, type Audience, type Dispatcher, type NotifyEvent, type NotifyKind } from '../src/notify/events.ts'
+import { linkQuery, SWITCH_OF, VISITOR_KINDS, type Audience, type Dispatcher, type NotifyEvent, type NotifySwitch } from '../src/notify/events.ts'
 import { inAbout, messageFor } from '../src/notify/messages.ts'
 import { boundNews } from '../src/notify/bound.ts'
 import { passageNews, type PassageState } from '../src/notify/passage.ts'
@@ -206,18 +206,16 @@ describe('passage notifications (worker)', () => {
   let fail: boolean
   let along: Partial<ForecastHour>
   let here: Partial<ForecastStepDto>
-  /** Two people: one with every kind, one who never chose the passage kinds. */
+  /** Two people: one with both switches on, one with the boat's only. */
   let all: NotifyEvent[]
-  let old: NotifyEvent[]
-  /** And one who wants the outlook but not where to. */
-  let outlookOnly: NotifyEvent[]
+  let boatOnly: NotifyEvent[]
 
-  const person = (has: (kind: NotifyKind) => boolean, inbox: () => NotifyEvent[]): Dispatcher => ({
+  const person = (on: NotifySwitch[], inbox: () => NotifyEvent[]): Dispatcher => ({
     async send(_boat, event, audience?: Audience) {
-      if (has(event.kind) && (!audience || has(audience.kind) === audience.on)) inbox().push(event)
+      if (on.includes(SWITCH_OF[event.kind]) && (!audience || on.includes(audience.switch) === audience.on)) inbox().push(event)
     },
     async wants(_boat, kind) {
-      return has(kind)
+      return on.includes(SWITCH_OF[kind])
     },
   })
   const service = {
@@ -250,15 +248,14 @@ describe('passage notifications (worker)', () => {
     along = {}
     here = {}
     all = []
-    old = []
-    outlookOnly = []
+    boatOnly = []
     worker = new BackgroundWorker({
       pool,
       log: quiet,
       weatherNow,
       // a new forecast every time: the hourly cache is route-weather.test.ts's
       routeForecasts: { forecast: async (points: never) => new RouteForecasts(service, () => clock).forecast(points) } as unknown as RouteForecasts,
-      dispatchers: [person(() => true, () => all), person((k) => !k.startsWith('passage'), () => old), person((k) => k === 'passageOutlook', () => outlookOnly)],
+      dispatchers: [person(['passages', 'boat'], () => all), person(['boat'], () => boatOnly)],
     })
   })
 
@@ -272,9 +269,9 @@ describe('passage notifications (worker)', () => {
   const run = async () => {
     await pool.query('UPDATE ingest_batches SET received_at = $1 WHERE received_at > $1 OR id = (SELECT max(id) FROM ingest_batches)', [new Date(clock)])
     await worker.runOnce(new Date(clock))
-    const out = { all: all.map((e) => e.kind), old: old.map((e) => e.kind), events: all }
+    const out = { all: all.map((e) => e.kind), boatOnly: boatOnly.map((e) => e.kind), events: all }
     all = []
-    old = []
+    boatOnly = []
     return out
   }
   /** Sails on north at 5 kn for half an hour, to the next check. */
@@ -305,7 +302,7 @@ describe('passage notifications (worker)', () => {
   it('the outlook with "departed", then only when it gets worse, each once; over on arrival', async () => {
     const left = await depart()
     expect(left.all).toEqual(['departed', 'passageOutlook'])
-    expect(left.old).toEqual(['departed'])
+    expect(left.boatOnly).toEqual([])
     expect(left.events[1]).toMatchObject({ place: { name: 'Sønderborg' }, level: 1 })
     expect((await run()).all).toEqual([]) // looked at a moment ago
     await sailOn()
@@ -358,7 +355,6 @@ describe('passage notifications (worker)', () => {
     ])
     clock += 3 * MIN
     expect((await run()).events[0]).toMatchObject({ kind: 'boundFor', place: { name: 'Marstal' } })
-    expect(outlookOnly.at(-1)).toMatchObject({ kind: 'passageOutlook', place: { name: 'Marstal' } })
   })
 
   describe('another destination under way', () => {
@@ -370,23 +366,23 @@ describe('passage notifications (worker)', () => {
       return saved!.route.id
     }
     const bound = async () => (await pool.query('SELECT bound FROM boat_alerts WHERE boat_id = $1', [boatId])).rows[0].bound
+    /** `bound`: what was said of the destination, whatever came of the forecast. */
     const told = async () => {
-      outlookOnly = []
       const out = await run()
-      return { ...out, only: outlookOnly }
+      return { ...out, bound: out.all.filter((k) => k === 'boundFor') }
     }
 
-    it('told once it has stood for two minutes, with the outlook in the same message for who gets both', async () => {
+    it('told once it has stood for two minutes, with the outlook in the same message', async () => {
       await depart()
       await setDestination(pool, boatId, await other(), false)
-      expect(await told()).toMatchObject({ all: [], old: [], only: [] })
+      expect(await told()).toMatchObject({ all: [], boatOnly: [] })
       clock += 3 * MIN
       const now = await told()
-      expect([now.all, now.old, now.only.map((e) => e.kind)]).toEqual([['boundFor'], ['boundFor'], ['passageOutlook']])
+      expect([now.all, now.boatOnly]).toEqual([['boundFor'], []])
       expect(now.events[0]).toMatchObject({ place: { name: 'Marstal' }, outlook: { level: 1 } })
       expect((now.events[0] as any).ahead.distance / 1852).toBeCloseTo(15, 0)
       clock += MIN
-      expect(await told()).toMatchObject({ all: [], old: [], only: [] })
+      expect(await told()).toMatchObject({ all: [], boatOnly: [] })
     })
 
     it('a slip corrected at once stays quiet, and so does another route to the same place', async () => {
@@ -395,16 +391,16 @@ describe('passage notifications (worker)', () => {
       await run()
       await setDestination(pool, boatId, id, false)
       clock += 3 * MIN
-      expect(await told()).toMatchObject({ all: [], old: [], only: [] })
+      expect(await told()).toMatchObject({ all: [], boatOnly: [] })
       const [round] = await saveRoutes(pool, boatId, [{ creator: null, externalKey: null, coordinates: [[KIEL.lon, KIEL.lat + miles * NM], [KIEL.lon + 0.1, KIEL.lat + 20 * NM], [KIEL.lon + 0.001, KIEL.lat + 40 * NM]] }])
       await setDestination(pool, boatId, round!.route.id, false)
       clock += 3 * MIN
-      expect((await told()).old).toEqual([]) // removed for a while, then set again: no news either
+      expect((await told()).bound).toEqual([]) // removed for a while, then set again: no news either
       await removeDestination(pool, boatId)
       await run()
       await setDestination(pool, boatId, id, false)
       clock += 3 * MIN
-      expect((await told()).old).toEqual([])
+      expect((await told()).bound).toEqual([])
     })
 
     it('no forecast: told at once without it, the outlook follows by itself', async () => {
@@ -413,7 +409,7 @@ describe('passage notifications (worker)', () => {
       fail = true
       clock += 3 * MIN
       const now = await told()
-      expect([now.all, now.old, now.only]).toEqual([['boundFor'], ['boundFor'], []])
+      expect([now.all, now.boatOnly]).toEqual([['boundFor'], []])
       expect(now.events[0]).not.toHaveProperty('outlook')
       fail = false
       clock += 5 * MIN
@@ -423,7 +419,7 @@ describe('passage notifications (worker)', () => {
     it('an update under way, and the next passage after arriving, begin anew', async () => {
       await depart()
       await pool.query('UPDATE boat_alerts SET bound = NULL')
-      expect((await told()).old).toEqual([])
+      expect((await told()).bound).toEqual([])
       expect(await bound()).toMatchObject({ place: { place: { name: 'Sønderborg' } } })
       await store([fix(clock + 5 * MIN, miles, 0), fix(clock + 10 * MIN, miles, 0), fix(clock + 15 * MIN, miles, 0)])
       clock += 15 * MIN
@@ -431,7 +427,7 @@ describe('passage notifications (worker)', () => {
       expect(await bound()).toBeNull()
       await setDestination(pool, boatId, await other(), false) // moored: the next destination
       clock += 3 * MIN
-      expect((await told()).old).toEqual([])
+      expect((await told()).bound).toEqual([])
     })
   })
 
@@ -448,32 +444,32 @@ describe('passage notifications (worker)', () => {
     await depart()
     here = { windGust: 30 * KNOT }
     await sailOn()
-    expect(await run()).toMatchObject({ all: [], old: ['weather'] })
+    expect(await run()).toMatchObject({ all: [], boatOnly: ['weather'] })
     // offline the passage is not watched: a warning that still stands reaches the other one too, once
     clock += WEATHER_CHECK_MS
     await worker.runOnce(new Date(clock))
-    expect([all.map((e) => e.kind), old.map((e) => e.kind)]).toEqual([['offline', 'weather'], ['offline']])
+    expect([all.map((e) => e.kind), boatOnly.map((e) => e.kind)]).toEqual([['offline', 'weather'], ['offline']])
     all = []
-    old = []
+    boatOnly = []
     clock += WEATHER_CHECK_MS
     await worker.runOnce(new Date(clock))
-    expect([all, old]).toEqual([[], []])
+    expect([all, boatOnly]).toEqual([[], []])
   })
 
   it('a gale over the harbour that came up under way is told after arriving', async () => {
     await depart()
     here = { windGust: 35 * KNOT }
     await sailOn()
-    expect(await run()).toMatchObject({ all: [], old: ['weather'] })
+    expect(await run()).toMatchObject({ all: [], boatOnly: ['weather'] })
     await store([fix(clock + 5 * MIN, miles, 0), fix(clock + 15 * MIN, miles, 0), fix(clock + 30 * MIN, miles, 0)])
     clock += WEATHER_CHECK_MS
-    expect(await run()).toMatchObject({ all: ['arrived', 'weather'], old: ['arrived'] })
+    expect(await run()).toMatchObject({ all: ['arrived', 'weather'], boatOnly: [] })
   })
 
   it('without a destination both get the weather warning', async () => {
     await depart(false)
     here = { windGust: 30 * KNOT }
     await sailOn()
-    expect(await run()).toMatchObject({ all: ['weather'], old: ['weather'] })
+    expect(await run()).toMatchObject({ all: ['weather'], boatOnly: ['weather'] })
   })
 })

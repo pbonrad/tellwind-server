@@ -7,7 +7,7 @@ import { HOME_RADIUS, type TrackParams } from '../tracks/params.ts'
 import { getBoatStatus } from '../tracks/status.ts'
 import { wayAhead } from '../planned/destination.ts'
 import { boundNews, boundNow, type BoundState } from './bound.ts'
-import { diffAlerts, type Audience, type AlertSnapshot, type Ahead, type AlertState, type Dispatcher, type NotifyEvent, type Outlook } from './events.ts'
+import { diffAlerts, type AlertSnapshot, type Ahead, type AlertState, type Dispatcher, type NotifyEvent, type Outlook } from './events.ts'
 
 const SOC = /^electrical\.batteries\.([^.]+)\.capacity\.stateOfCharge$/
 const VOLTAGE = /^electrical\.batteries\.([^.]+)\.voltage$/
@@ -206,12 +206,9 @@ async function watchBound(
   const place = now.place ?? (await placeAt(pool, opts.geocoder, boat.id, now.position.latitude, now.position.longitude, HOME_RADIUS))
   const event: NotifyEvent = { kind: 'boundFor', place, ...(way ? { ahead: way.ahead } : {}) }
   const outlook = (await wants('passageOutlook')) ? await opts.outlook?.(boat.id) : null
-  // who gets both hears of the passage in one message
-  const sends: Array<[NotifyEvent, Audience?]> = outlook
-    ? [[{ ...event, outlook }, { kind: 'passageOutlook', on: true }], [event, { kind: 'passageOutlook', on: false }], [{ kind: 'passageOutlook', place, ...outlook }, { kind: 'boundFor', on: false }]]
-    : [[event]]
   opts.log.info({ boatId: boat.id, event: event.kind }, 'notification')
-  for (const [e, audience] of sends) await dispatch(opts.dispatchers, { id: boat.id, name: boat.name }, e, opts.log, audience)
+  // the passage in the same message; visitors read nothing of it (messages.ts)
+  await dispatch(opts.dispatchers, { id: boat.id, name: boat.name }, { ...event, ...(outlook ? { outlook } : {}) }, opts.log)
   return 1
 }
 
@@ -256,10 +253,10 @@ export async function destinationOnDeparture(pool: Pool, boatId: string, now: Da
   return { destination: row.open ? row.place : null, remind: !row.open && row.routes && row.shared }
 }
 
-async function dispatch(dispatchers: Dispatcher[], boat: { id: string; name: string }, event: NotifyEvent, log: Pick<FastifyBaseLogger, 'warn'>, audience?: Audience) {
+async function dispatch(dispatchers: Dispatcher[], boat: { id: string; name: string }, event: NotifyEvent, log: Pick<FastifyBaseLogger, 'warn'>) {
   for (const d of dispatchers) {
     try {
-      await d.send(boat, event, audience)
+      await d.send(boat, event)
     } catch (err) {
       log.warn({ err: { message: (err as Error).message }, boatId: boat.id, event: event.kind }, 'notification not sent')
     }

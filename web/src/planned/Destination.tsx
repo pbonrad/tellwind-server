@@ -34,7 +34,7 @@ export function DestinationRow({
   offline: boolean
   action?: ReactNode
   /** Owner and crew: the name opens the destination's route. */
-  route?: { boatId: string; routeId: string }
+  route?: { boatId: string; routeId: string; reverse: boolean }
   /** Owner and crew: how demanding the way ahead is (0.28). */
   level?: ReactNode
   /** Owner and crew: the locks and bridges ahead that the ETA counts (0.37). */
@@ -89,12 +89,12 @@ export function DestinationSection({ children }: { children: ReactNode }) {
 }
 
 /** The destination's name as a link to its route (dashboard); the route page's back link then leads to the dashboard. */
-function RouteName({ boatId, routeId, children }: { boatId: string; routeId: string; children: ReactNode }) {
+function RouteName({ boatId, routeId, reverse, children }: { boatId: string; routeId: string; reverse: boolean; children: ReactNode }) {
   const dashboard = `/boats/${encodeURIComponent(boatId)}`
   return (
     <Link
       className="route-name-link"
-      to={`${dashboard}/routes/${encodeURIComponent(routeId)}`}
+      to={`${dashboard}/routes/${encodeURIComponent(routeId)}${reverse ? '?reverse=1' : ''}`}
       state={{ back: { to: dashboard, label: t('nav.dashboard') } } satisfies BackState}
       title={t('destination.openRoute')}
     >
@@ -125,7 +125,7 @@ export function UnderwayDestination({
       now={now}
       offline={offline}
       action={<EditButton onClick={onEdit} />}
-      route={{ boatId, routeId: destination.routeId }}
+      route={{ boatId, routeId: destination.routeId, reverse: destination.reverse }}
       level={level}
       stops={destination.stops}
       closed={destination.closed}
@@ -149,7 +149,7 @@ export function NextDestination({ boatId, destination: d, onEdit, level }: { boa
         <h2 className="next-destination-label">{t('destination.next')}</h2>
         <p>
           <span className="end-name">
-            <RouteName boatId={boatId} routeId={d.routeId}>
+            <RouteName boatId={boatId} routeId={d.routeId} reverse={d.reverse}>
               <FlaggedName end={d} />
             </RouteName>
           </span>

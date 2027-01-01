@@ -29,6 +29,7 @@ const faaborg = place('Faaborg', 'DK', 55.1)
 
 const rating = (level: number) => ({ level, setBy: null, windLevel: null, seaLevel: null, broken: false, coveredUntil: null, warnings: [] })
 let level: number | null
+let land: object[]
 let places: KnownPlace[]
 let ownSpeed: boolean
 let suggestRoutes: boolean
@@ -44,6 +45,7 @@ beforeEach(() => {
   places = [marstal, kiel, faaborg]
   ownSpeed = true
   level = 3
+  land = []
   suggestRoutes = false
   draft = 1.5
   position = { latitude: 54.5, longitude: 10.2, ts: new Date().toISOString() }
@@ -61,7 +63,7 @@ beforeEach(() => {
     if (path.endsWith('/destination/places')) return json(200, { places, speed: 3, ownSpeed })
     if (path.endsWith('/destination')) return method === 'POST' ? json(answer.status, answer.body) : json(204, null)
     if (path.endsWith('/dashboard')) return json(200, { latest: position && { ts: new Date().toISOString(), position, values: {} }, destination })
-    if (path.endsWith('/routes/drawn/way')) return json(200, { status: 'ready', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0, stopSeconds: 0 })
+    if (path.endsWith('/routes/drawn/way')) return json(200, { status: 'ready', bridges: [], locks: [], harbours: [], borders: [], removed: [], tooLow: 0, stopSeconds: 0, land })
     if (path.endsWith('/routes/drawn/weather')) return level === null ? json(503, { error: 'unavailable', message: 'no' }) : json(200, { rating: rating(level) })
     if (path.endsWith('/destination/weather')) return json(200, { routeId: '4', reverse: false, rating: rating(2) })
     if (path.endsWith('/routes/suggest')) return json(suggestion.status, suggestion.body)
@@ -193,6 +195,40 @@ describe('comparing another destination', () => {
     const row = within(await compared()).getAllByRole('row')[0]!
     await waitFor(() => expect(row).toHaveTextContent(/^Faaborg36\.0 nmETA about /))
     expect(screen.getByRole('button', { name: 'Sail to Faaborg' })).toBeEnabled()
+  })
+
+  it('a straight line over land: how far it is, but no arrival and no level, and the button steps back', async () => {
+    land = [{ id: 'l1', position: { latitude: 54.8, longitude: 10.2 }, distance: 18 * NM, length: 5 * NM, line: line(54.75, 54.85) }]
+    open('?to=55.1,10.2')
+    const row = within(await compared()).getAllByRole('row')[0]!
+    await waitFor(() => expect(row).toHaveTextContent(/^Faaborg36\.0 nmStraight line, over land$/))
+    const button = screen.getByRole('button', { name: 'Sail to Faaborg' })
+    expect(button).toBeEnabled()
+    expect(button).toHaveClass('button-secondary')
+    expect(calls.some((c) => c.path.endsWith('/drawn/weather'))).toBe(false)
+    cleanup()
+    open('?to=54.3,10.2') // a saved route as it is: sailed before, whatever the map says
+    const saved = within(await compared()).getAllByRole('row')[0]!
+    await waitFor(() => expect(saved).toHaveTextContent(/^Kiel12\.0 nmETA /))
+    expect(screen.getByRole('button', { name: 'Sail to Kiel' })).toHaveClass('button-primary')
+  })
+
+  it('a place chosen from the list stays where it is when the map is tapped; its point can be dragged', async () => {
+    open('?to=55.1,10.2')
+    await compared()
+    act(() => map.props!.edit!.onAppend([10.4, 54.7]))
+    expect(map.props!.edit!.points).toEqual([[10.2, 54.5], [10.2, 55.1]])
+    expect(screen.getByText(/^Drag a point to change the way/)).toBeInTheDocument()
+    act(() => map.props!.edit!.onMove(1, [10.4, 54.7]))
+    expect(map.props!.edit!.points).toEqual([[10.2, 54.5], [10.4, 54.7]])
+  })
+
+  it('picked on the map without suggested routes: another tap moves it too, and the way drawn to it stays', async () => {
+    open('')
+    await compared()
+    act(() => map.props!.edit!.onAppend([10.4, 54.7]))
+    act(() => map.props!.edit!.onAppend([10.5, 54.8]))
+    expect(map.props!.edit!.points).toEqual([[10.2, 54.5], [10.5, 54.8]])
   })
 
   it('picked on the map: a tap sets it, another one moves it', async () => {

@@ -135,6 +135,27 @@ describe('another destination under way', () => {
     expect((await destination()).routeId).toBe(kept)
   })
 
+  it('the stretch to the next point is only looked at when it is not far (security review X1)', async () => {
+    await sailed()
+    const looked: number[][][] = []
+    const isClear = async (line: number[][]) => (looked.push(line), false)
+    await sailTo(pool, boatId, [at(3.5), at(70)], { isClear })
+    expect(looked).toHaveLength(0)
+    await sailTo(pool, boatId, [at(3.5), at(40)], { isClear })
+    expect(looked).toHaveLength(1)
+  })
+
+  it('at most 15 a minute for each user', async () => {
+    const limited = await startServer(pool) // a count of its own
+    try {
+      const answers: number[] = []
+      for (let i = 0; i < 16; i++) answers.push((await call(limited.url, '/api/v1/boats/{boatId}/destination', { cookie, params: { boatId }, method: 'POST', body: { coordinates: [at(4), at(8)] } })).status)
+      expect(answers).toEqual([...Array(15).fill(409), 429])
+    } finally {
+      await limited.app.close()
+    }
+  })
+
   it('another user cannot, nor see the places', async () => {
     await sailed()
     await setPassword(pool, 'stranger', 'another-password-123')

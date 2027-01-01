@@ -92,7 +92,7 @@ describe('retry', () => {
   })
 
   it('server channels: only the one that failed; a message for others only leaves it waiting', async () => {
-    const pool = { query: async () => ({ rows: [{ e: { passageWorse: true } }] }) } as unknown as Pool
+    const pool = { query: async () => ({ rows: [{ s: null }] }) } as unknown as Pool
     const got: string[] = []
     let down = true
     const channel = (label: string) => ({
@@ -107,7 +107,7 @@ describe('retry', () => {
     const peakAt = new Date(Date.now() + 5 * 3600_000).toISOString()
     const event = { kind: 'weather', warning: { kind: 'gusts', from: peakAt, to: peakAt, peakAt, gust: 15, direction: null } } as const
     await channels.send(boat, event)
-    await channels.send(boat, { ...event, stronger: true }, { kind: 'passageWorse', on: false })
+    await channels.send(boat, { ...event, stronger: true }, { switch: 'passages', on: false })
     down = false
     await channels.retry(new Date(Date.now() + 2 * 60_000))
     expect(got).toEqual(['a Gusts up to 29 kn', 'b Gusts up to 29 kn'])

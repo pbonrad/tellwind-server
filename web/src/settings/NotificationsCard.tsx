@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { api, isApiError } from '../api/client.ts'
-import type { BoatWithStatus, NotifyKind } from '../api/schema.gen.ts'
+import type { BoatWithStatus, NotifySwitch } from '../api/schema.gen.ts'
 import { toDisplay, unitOf } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { errorText } from '../pages/misc.tsx'
 import { currentSubscription, needsHomeScreen, permission, pushErrorText, pushSupported, subscribe, subscriptionJson } from '../notify/push.ts'
 
-/** Every kind, in the order the cards list them. */
-export const NOTIFY_KINDS: NotifyKind[] = ['departed', 'passageOutlook', 'passageWorse', 'boundFor', 'noDestination', 'borderCrossed', 'arrived', 'offline', 'online', 'batteryLow', 'weather']
+/** All there is to choose (owner's decision 2027-01-01: no boxes for single messages). */
+const SWITCHES: NotifySwitch[] = ['passages', 'boat']
 
 /** This device's choice for the boat: null = no notifications here. */
 export function useDevice(boatId: string) {
@@ -18,7 +18,7 @@ export function useDevice(boatId: string) {
       const sub = await currentSubscription()
       if (!sub) return null
       try {
-        return (await api('getPushSubscription', { params: { boatId }, query: { endpoint: sub.endpoint } })).events
+        return (await api('getPushSubscription', { params: { boatId }, query: { endpoint: sub.endpoint } })).switches
       } catch (err) {
         if (isApiError(err, 404)) return null
         throw err
@@ -41,7 +41,7 @@ export function NotificationsCard({ boat }: { boat: BoatWithStatus }) {
 }
 
 /**
- * Notifications on this device (owner and crew, release 0.14): Web Push for the boat, the events it wants,
+ * Notifications on this device (owner and crew, release 0.14): Web Push for the boat, its two switches,
  * a test. Turning on asks the browser's permission; iPhones need the app on the home screen.
  */
 export function DevicePush({ boatId }: { boatId: string }) {
@@ -49,16 +49,16 @@ export function DevicePush({ boatId }: { boatId: string }) {
   const device = useDevice(boatId)
   const [tested, setTested] = useState<string | null>(null)
   const save = useMutation({
-    mutationFn: async (events: NotifyKind[] | null) => {
-      if (events === null) {
+    mutationFn: async (switches: NotifySwitch[]) => {
+      if (!switches.length) {
         const sub = await currentSubscription()
         if (sub) await api('deletePushSubscription', { params: { boatId: boatId }, query: { endpoint: sub.endpoint } })
         return null
       }
       const sub = await subscribe()
-      return (await api('setPushSubscription', { params: { boatId: boatId }, body: { subscription: subscriptionJson(sub), events } })).events
+      return (await api('setPushSubscription', { params: { boatId: boatId }, body: { subscription: subscriptionJson(sub), switches } })).switches
     },
-    onSuccess: (events) => client.setQueryData(['push', boatId], events),
+    onSuccess: (switches) => client.setQueryData(['push', boatId], switches),
   })
   const test = useMutation({
     mutationFn: async () => {
@@ -72,20 +72,18 @@ export function DevicePush({ boatId }: { boatId: string }) {
     },
   })
 
-  const events = device.data ?? null
-  const on = events !== null
+  const chosen = device.data ?? null
+  const on = chosen !== null
   const perm = permission()
-  const toggle = (kind: NotifyKind, checked: boolean) => {
-    if (!events) return
-    save.mutate(NOTIFY_KINDS.filter((k) => (k === kind ? checked : events.includes(k))))
-  }
+  // the last one switched off: no notifications here any more
+  const toggle = (which: NotifySwitch, checked: boolean) => save.mutate(SWITCHES.filter((k) => (k === which ? checked : chosen?.includes(k))))
 
   return (
     <>
       {!pushSupported() ? (
         <>
           <p>{needsHomeScreen() ? t('notify.homeScreen') : t('notify.unsupported')}</p>
-          {needsHomeScreen() ? <KindList /> : null}
+          {needsHomeScreen() ? <SwitchList /> : null}
         </>
       ) : (
         <>
@@ -93,7 +91,7 @@ export function DevicePush({ boatId }: { boatId: string }) {
           <div className="form-actions notify-actions">
             {on ? (
               <>
-                <button type="button" className="button-secondary" disabled={save.isPending} onClick={() => save.mutate(null)}>
+                <button type="button" className="button-secondary" disabled={save.isPending} onClick={() => save.mutate([])}>
                   {t('notify.turnOff')}
                 </button>
                 <button type="button" className="button-secondary" disabled={test.isPending} onClick={() => test.mutate()}>
@@ -101,7 +99,7 @@ export function DevicePush({ boatId }: { boatId: string }) {
                 </button>
               </>
             ) : (
-              <button type="button" className="button-primary" disabled={save.isPending || device.isPending || perm === 'denied'} onClick={() => save.mutate(NOTIFY_KINDS)}>
+              <button type="button" className="button-primary" disabled={save.isPending || device.isPending || perm === 'denied'} onClick={() => save.mutate(SWITCHES)}>
                 {t('notify.turnOn')}
               </button>
             )}
@@ -114,7 +112,7 @@ export function DevicePush({ boatId }: { boatId: string }) {
               {pushErrorText(save.error ?? device.error ?? test.error)}
             </p>
           ) : null}
-          {on ? <KindChecks kinds={NOTIFY_KINDS} chosen={events} disabled={save.isPending} onChange={toggle} legend={t('notify.which')} /> : device.isPending ? null : <KindList />}
+          {on ? <Switches chosen={chosen} disabled={save.isPending} onChange={toggle} /> : device.isPending ? null : <SwitchList />}
         </>
       )}
     </>
@@ -122,44 +120,34 @@ export function DevicePush({ boatId }: { boatId: string }) {
 }
 
 /** What one can be told about, before turning on (UX review U18): a plain list, as ticked boxes would look switched on already. */
-function KindList() {
+function SwitchList() {
   const id = useId()
   return (
     <div className="notify-preview">
       <p id={id}>{t('notify.preview')}</p>
       <ul aria-labelledby={id}>
-        {NOTIFY_KINDS.map((kind) => (
-          <li key={kind}>{t(`notify.kind.${kind}`)}</li>
+        {SWITCHES.map((which) => (
+          <li key={which}>
+            {t(`notify.switch.${which}`)}
+            <span className="muted notify-kind-hint">{t(`notify.switchHint.${which}`)}</span>
+          </li>
         ))}
       </ul>
-      <p className="muted">{t('notify.previewChoose')}</p>
     </div>
   )
 }
 
-/** The kinds as checkboxes; each change is saved at once. */
-export function KindChecks({
-  kinds,
-  chosen,
-  disabled,
-  onChange,
-  legend,
-}: {
-  kinds: NotifyKind[]
-  chosen: NotifyKind[]
-  disabled?: boolean
-  onChange: (kind: NotifyKind, checked: boolean) => void
-  legend: string
-}) {
+/** The two switches; each change is saved at once. */
+function Switches({ chosen, disabled, onChange }: { chosen: NotifySwitch[]; disabled?: boolean; onChange: (which: NotifySwitch, checked: boolean) => void }) {
   return (
     <fieldset className="notify-kinds">
-      <legend>{legend}</legend>
-      {kinds.map((kind) => (
-        <label key={kind} className="notify-kind">
-          <input type="checkbox" checked={chosen.includes(kind)} disabled={disabled} onChange={(e) => onChange(kind, e.target.checked)} />
+      <legend>{t('notify.which')}</legend>
+      {SWITCHES.map((which) => (
+        <label key={which} className="notify-kind">
+          <input type="checkbox" role="switch" checked={chosen.includes(which)} disabled={disabled} onChange={(e) => onChange(which, e.target.checked)} />
           <span>
-            {t(`notify.kind.${kind}`)}
-            <span className="muted notify-kind-hint">{t(`notify.kindHint.${kind}`)}</span>
+            {t(`notify.switch.${which}`)}
+            <span className="muted notify-kind-hint">{t(`notify.switchHint.${which}`)}</span>
           </span>
         </label>
       ))}
@@ -168,14 +156,14 @@ export function KindChecks({
 }
 
 /**
- * The server channels (owner): which events go to NOTIFY_URLS (ntfy, Apprise). Without any the card
+ * The server channels (owner): what goes to NOTIFY_URLS (ntfy, Apprise), by the same two switches. Without any the card
  * says how to set them up.
  */
 export function ServerChannelsCard({ boat }: { boat: BoatWithStatus }) {
   const client = useQueryClient()
   const settings = useQuery({ queryKey: ['notify', boat.id], queryFn: () => api('getNotifySettings', { params: { boatId: boat.id } }) })
   const save = useMutation({
-    mutationFn: (events: Partial<Record<NotifyKind, boolean>>) => api('setNotifySettings', { params: { boatId: boat.id }, body: { events } }),
+    mutationFn: (switches: Partial<Record<NotifySwitch, boolean>>) => api('setNotifySettings', { params: { boatId: boat.id }, body: { switches } }),
     onSuccess: (data) => client.setQueryData(['notify', boat.id], data),
   })
   const headingId = useId()
@@ -188,13 +176,7 @@ export function ServerChannelsCard({ boat }: { boat: BoatWithStatus }) {
       ) : (
         <>
           <p className="muted">{t('notify.serverText')}</p>
-          <KindChecks
-            kinds={NOTIFY_KINDS}
-            chosen={NOTIFY_KINDS.filter((k) => data.events[k])}
-            disabled={save.isPending}
-            onChange={(kind, checked) => save.mutate({ [kind]: checked })}
-            legend={t('notify.which')}
-          />
+          <Switches chosen={SWITCHES.filter((k) => data.switches[k])} disabled={save.isPending} onChange={(which, checked) => save.mutate({ [which]: checked })} />
         </>
       )}
       {save.isError || settings.isError ? (

@@ -110,10 +110,10 @@ export class WeatherAlerts {
         JSON.stringify({ kinds: warnings.map((w) => w.kind), withheld: withheld.map((w) => w.kind), gust }),
       ])
       const sends: Array<{ warning: (typeof warnings)[number]; audience?: Audience; stronger?: boolean }> = [
-        ...fresh.map((warning) => (covered ? { warning, audience: { kind: 'passageWorse', on: false } as const } : { warning })),
+        ...fresh.map((warning) => (covered ? { warning, audience: { switch: 'passages', on: false } as const } : { warning })),
         // those it was withheld from get it as a first warning, below
-        ...(stronger ? [{ warning: stronger, stronger: true, ...(covered || held.includes(stronger) ? { audience: { kind: 'passageWorse', on: false } as const } : {}) }] : []),
-        ...(covered ? [] : held.map((warning) => ({ warning, audience: { kind: 'passageWorse', on: true } as const }))),
+        ...(stronger ? [{ warning: stronger, stronger: true, ...(covered || held.includes(stronger) ? { audience: { switch: 'passages', on: false } as const } : {}) }] : []),
+        ...(covered ? [] : held.map((warning) => ({ warning, audience: { switch: 'passages', on: true } as const }))),
       ]
       const place: Place | null = sends.length ? await placeAt(this.#pool, this.#geocoder, boat.id, boat.lat, boat.lon, HOME_RADIUS) : null
       for (const { warning, audience, stronger } of sends) {

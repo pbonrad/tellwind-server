@@ -73,6 +73,8 @@ const WAY_CHECK_MAX_M = 2_000_000
 const WAY_CHECKS_PER_MINUTE = 60
 /** Each line is a forecast of its own. */
 const LINE_FORECASTS_PER_MINUTE = 15
+/** New routes to another destination per user and minute (security review X1, 2027-01-01). */
+const SAIL_TO_PER_MINUTE = 15
 /** The web app asks again after every new line, up to 40 times a minute; how many searches run and wait is limited by the suggester. */
 const SUGGESTIONS_PER_MINUTE = 120
 const WATER_PER_MINUTE = 60
@@ -654,9 +656,12 @@ export async function plannedRoutes(app: FastifyInstance, opts: PlannedRouteOpti
     }
   }
 
+  const sailToLimit = new RateLimiter(SAIL_TO_PER_MINUTE)
   app.post('/api/v1/boats/:boatId/destination', { ...auth, bodyLimit: LINE_BYTES }, async (req, reply) => {
     const boat = await boatFor(req)
     const { coordinates, through } = validBody<{ coordinates: number[][]; through?: number[][] }>(validateSailTo, req.body)
+    const wait = sailToLimit.hit(currentUser(req).id)
+    if (wait !== undefined) throw new HttpError(429, 'rate_limited', 'Too many requests', { 'Retry-After': String(wait) })
     const id = await sailTo(pool, boat.id, lineOf(coordinates), { geocoder, through, isClear: (line) => isClear(boat, line) })
     req.log.info({ boatId: boat.id, route: id }, 'destination changed to a new route')
     opts.onWorkDue(boat.id)

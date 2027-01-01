@@ -470,7 +470,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
       operationId: getPushSubscription
-      description: The events this device (its push endpoint) gets for the boat; 404 when it gets none (owner and crew).
+      description: The switches on for this device (its push endpoint); 404 when it gets no notifications for the boat (owner and crew).
       parameters:
         - { name: endpoint, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 2048 } }
       responses:
@@ -486,7 +486,7 @@ paths:
       operationId: setPushSubscription
       description: |
         Notifications on this device for the boat (owner and crew): the browser's push subscription and
-        the events it wants. Replaces an earlier choice of the same device. 409 above 20 devices per user.
+        its switches. Replaces an earlier choice of the same device. 409 above 20 devices per user.
       requestBody:
         required: true
         content:
@@ -545,7 +545,7 @@ paths:
     parameters: [{ $ref: '#/components/parameters/boatId' }]
     get:
       operationId: getNotifySettings
-      description: The owner's choice of events for the server channels (NOTIFY_URLS), whether the server has any, and the weather warnings' thresholds (crew may read them).
+      description: The owner's switches for the server channels (NOTIFY_URLS), whether the server has any, and the weather warnings' thresholds (crew may read them).
       responses:
         '200':
           description: The settings.
@@ -557,7 +557,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     put:
       operationId: setNotifySettings
-      description: Changes the given events and thresholds (owner only); the others stay.
+      description: Changes the given switches and thresholds (owner only); the others stay.
       requestBody:
         required: true
         content:
@@ -1571,15 +1571,11 @@ paths:
     get:
       operationId: getSharedPush
       security: []
-      description: The events this device (its push endpoint) gets from the share link; 404 when none.
+      description: Whether this device (its push endpoint) gets notifications from the share link; 404 when not.
       parameters:
         - { name: endpoint, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 2048 } }
       responses:
-        '200':
-          description: The device's choice.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PushSetting' }
+        '204': { description: It does. }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
@@ -1587,20 +1583,17 @@ paths:
       operationId: setSharedPush
       security: []
       description: |
-        A visitor's notifications (release 0.14): `departed` and `arrived` only, while the shared trip is on
+        A visitor's notifications (release 0.14): the boat leaves (not on a shared track, which begins then), arrives, changes its
+        destination or enters another country, all of them or none, while the shared trip is on
         or the boat is under way on the shared track (else 409). They end with the trip or track, when the
         link expires or is deleted. At most 500 devices per link (409).
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/PushInput' }
+            schema: { $ref: '#/components/schemas/SharedPushInput' }
       responses:
-        '200':
-          description: Saved.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PushSetting' }
+        '204': { description: Saved. }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2087,6 +2080,7 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/TooLarge' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     delete:
       operationId: removeDestination
       description: Removes the destination (owner and crew). Nothing happens without one.
@@ -3417,27 +3411,21 @@ components:
         battery: { type: string, minLength: 1, maxLength: 64, pattern: '^[^.]+$', description: 'The battery `<id>` (`electrical.batteries.<id>.voltage`).' }
         threshold: { type: number, minimum: 5, maximum: 40, description: 'V: above it (interval average) the engine counts as running.' }
 
-    NotifyKind:
+    NotifySwitch:
       type: string
-      enum: [offline, online, departed, arrived, batteryLow, weather, noDestination, borderCrossed, passageOutlook, passageWorse, boundFor]
-      description: What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes; `borderCrossed` (0.23) = under way into another country (off until chosen, also for the server channels); `passageOutlook` = what to expect on the way to the destination, right after leaving; `passageWorse` = the forecast for the rest of the way got worse (both off until chosen; who has `passageWorse` gets no `weather` while that way is watched); `boundFor` = another destination while under way, once it has stood for two minutes (off until chosen; who has `passageOutlook` too gets both in one message). Visitors on share pages may get departed, arrived, borderCrossed and boundFor only.
+      enum: [passages, boat]
+      description: |
+        What owner and crew choose (2027-01-01). `passages`: the boat leaves, what to expect then, the forecast on the way gets worse, another
+        destination, no destination set, another country, the boat arrives. `boat`: offline, online again, a low battery, a weather warning
+        (held back while a passage is watched from those who have `passages` on).
 
-    NotifyEvents:
+    NotifySwitches:
       type: object
       additionalProperties: false
-      required: [offline, online, departed, arrived, batteryLow, weather, noDestination, borderCrossed, passageOutlook, passageWorse, boundFor]
+      required: [passages, boat]
       properties:
-        offline: { type: boolean }
-        online: { type: boolean }
-        departed: { type: boolean }
-        arrived: { type: boolean }
-        batteryLow: { type: boolean }
-        weather: { type: boolean }
-        noDestination: { type: boolean }
-        borderCrossed: { type: boolean }
-        passageOutlook: { type: boolean }
-        passageWorse: { type: boolean }
-        boundFor: { type: boolean }
+        passages: { type: boolean }
+        boat: { type: boolean }
 
     WeatherAlertSettings:
       type: object
@@ -3855,31 +3843,22 @@ components:
     NotifySettings:
       type: object
       additionalProperties: false
-      required: [serverChannels, events, weather]
+      required: [serverChannels, switches, weather]
       properties:
         serverChannels: { type: boolean, description: 'The server has NOTIFY_URLS.' }
-        events: { $ref: '#/components/schemas/NotifyEvents' }
+        switches: { $ref: '#/components/schemas/NotifySwitches' }
         weather: { $ref: '#/components/schemas/WeatherAlertSettings' }
 
     NotifySettingsInput:
       type: object
       additionalProperties: false
       properties:
-        events:
+        switches:
           type: object
           additionalProperties: false
           properties:
-            offline: { type: boolean }
-            online: { type: boolean }
-            departed: { type: boolean }
-            arrived: { type: boolean }
-            batteryLow: { type: boolean }
-            weather: { type: boolean }
-            noDestination: { type: boolean }
-            borderCrossed: { type: boolean }
-            passageOutlook: { type: boolean }
-            passageWorse: { type: boolean }
-            boundFor: { type: boolean }
+            passages: { type: boolean }
+            boat: { type: boolean }
         weather:
           type: object
           additionalProperties: false
@@ -3910,34 +3889,44 @@ components:
     PushInput:
       type: object
       additionalProperties: false
-      required: [subscription, events]
+      required: [subscription, switches]
       properties:
-        subscription:
-          type: object
-          description: '`PushSubscription.toJSON()` (expirationTime is ignored).'
-          required: [endpoint, keys]
-          properties:
-            endpoint: { type: string, minLength: 1, maxLength: 2048, pattern: '^https://' }
-            expirationTime: { type: [number, 'null'] }
-            keys:
-              type: object
-              required: [p256dh, auth]
-              properties:
-                p256dh: { type: string, minLength: 1, maxLength: 200 }
-                auth: { type: string, minLength: 1, maxLength: 100 }
-        events:
+        subscription: { $ref: '#/components/schemas/BrowserSubscription' }
+        switches:
           type: array
-          maxItems: 10
-          items: { $ref: '#/components/schemas/NotifyKind' }
+          minItems: 1
+          maxItems: 2
+          items: { $ref: '#/components/schemas/NotifySwitch' }
+
+    SharedPushInput:
+      type: object
+      additionalProperties: false
+      required: [subscription]
+      properties:
+        subscription: { $ref: '#/components/schemas/BrowserSubscription' }
+
+    BrowserSubscription:
+      type: object
+      description: '`PushSubscription.toJSON()` (expirationTime is ignored).'
+      required: [endpoint, keys]
+      properties:
+        endpoint: { type: string, minLength: 1, maxLength: 2048, pattern: '^https://' }
+        expirationTime: { type: [number, 'null'] }
+        keys:
+          type: object
+          required: [p256dh, auth]
+          properties:
+            p256dh: { type: string, minLength: 1, maxLength: 200 }
+            auth: { type: string, minLength: 1, maxLength: 100 }
 
     PushSetting:
       type: object
       additionalProperties: false
-      required: [events]
+      required: [switches]
       properties:
-        events:
+        switches:
           type: array
-          items: { $ref: '#/components/schemas/NotifyKind' }
+          items: { $ref: '#/components/schemas/NotifySwitch' }
 
     BoatWithStatus:
       allOf:

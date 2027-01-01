@@ -223,7 +223,8 @@ export function messageFor(boatName: string, event: NotifyEvent, url: string | u
       )
     }
     case 'boundFor': {
-      const { place, ahead, outlook } = event
+      const { place, ahead } = event
+      const outlook = visitor ? undefined : event.outlook
       const way = ahead ? `${nm(ahead.distance)} to go${ahead.arrive ? `, there ${around(ahead.arrive)}` : ''}.` : 'The destination was changed.'
       return m(
         `${place ? `Now bound for ${place.name}` : `${boatName} has a new destination`}${outlook ? `: ${levelName(outlook.level)}` : ''}`,

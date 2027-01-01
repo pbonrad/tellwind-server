@@ -1077,7 +1077,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     if (!map) return
     // a line being drawn: that alone, once there is one
     const drawn: number[][] = [...(edit?.points ?? []), ...(edit?.others ?? []).flat(), ...(edit?.fitDraft ? (edit.draft ?? []).flat() : [])]
-    const points = drawn.length > 1 ? [...drawn] : [...pointsOf(track), ...pointsOf(ghost), ...pointsOf(view)]
+    const points = drawn.length > 1 ? [...drawn] : [...pointsOf(track), ...(view ? pointsOf(view) : pointsOf(ghost))]
     if (boat && drawn.length < 2) points.push([boat.position.longitude, boat.position.latitude])
     if (home && drawn.length < 2) points.push([home.longitude, home.latitude])
     if (ahead) points.push(...pointsOf(ahead.line), ...(ahead.position ? [[ahead.position.longitude, ahead.position.latitude]] : []))

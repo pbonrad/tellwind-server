@@ -656,6 +656,10 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   The route made for it is temporary: gone after arriving or another change, unless kept, and in no list until then. A running course on the instruments is never changed by it, the dashboard says where it still leads.
   Moored the list stays as it was. The trip's plan is not touched. The comparison also shows how demanding each way is.
   "Now bound for …" is a notification of its own, for visitors too: after two minutes, only for another place, and in one message with the outlook for who gets both.
+- Notifications with switches instead of eleven boxes (owner, 2027-01-01: "I am not convinced that we need to toggle every single notification on/off"): visitors turn them on or off, owner and crew have *Passages* and *Boat and
+  warnings*, the server channels too. Existing choices: a switch is on where one of its kinds was. A later kind joins one of them, which replaces "off until chosen" (2026-12-18). One that annoys is made better or removed, not given a box.
+- After the role review of 2027-01-01 (owner's choice of its findings): a line over land is compared without arrival and level, and its button steps back but stays; a place chosen from the list is not moved by a tap on the map, only by dragging
+  its point; "Pick on the map" opens around the boat. Left for later: names for spots at sea, why a level is what it is, "instead of Oslo" for visitors.
 - Single red and green buoys on their right side (owner, 2027-01-01, out of Cork: "not following the buoys"; judged on the sea chart): up to 500 m longer. New lines at Lymington, Cork and Nynäshamn; near Warnemünde a line may leave between two gates as before, and the
   buoys of Birkholm's harbour say nothing about the fairway beside it. Never against a lane for pleasure craft or a recommended track on the map, and the same line there and back. Neither depth nor distance tells Cork from Harwich, where yachts are better off outside of the
   ships' buoys: that track is not on the map.

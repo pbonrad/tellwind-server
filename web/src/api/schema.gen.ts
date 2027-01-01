@@ -307,21 +307,16 @@ export type EngineSetting = {
   threshold: number
 }
 
-/** What happened (release 0.14); `weather` = a weather warning; `noDestination` (0.15) = under way without a destination while a share link is live and the boat has routes; `borderCrossed` (0.23) = under way into another country (off until chosen, also for the server channels); `passageOutlook` = what to expect on the way to the destination, right after leaving; `passageWorse` = the forecast for the rest of the way got worse (both off until chosen; who has `passageWorse` gets no `weather` while that way is watched); `boundFor` = another destination while under way, once it has stood for two minutes (off until chosen; who has `passageOutlook` too gets both in one message). Visitors on share pages may get departed, arrived, borderCrossed and boundFor only. */
-export type NotifyKind = "offline" | "online" | "departed" | "arrived" | "batteryLow" | "weather" | "noDestination" | "borderCrossed" | "passageOutlook" | "passageWorse" | "boundFor"
+/**
+ * What owner and crew choose (2027-01-01). `passages`: the boat leaves, what to expect then, the forecast on the way gets worse, another
+ * destination, no destination set, another country, the boat arrives. `boat`: offline, online again, a low battery, a weather warning
+ * (held back while a passage is watched from those who have `passages` on).
+ */
+export type NotifySwitch = "passages" | "boat"
 
-export type NotifyEvents = {
-  offline: boolean
-  online: boolean
-  departed: boolean
-  arrived: boolean
-  batteryLow: boolean
-  weather: boolean
-  noDestination: boolean
-  borderCrossed: boolean
-  passageOutlook: boolean
-  passageWorse: boolean
-  boundFor: boolean
+export type NotifySwitches = {
+  passages: boolean
+  boat: boolean
 }
 
 export type WeatherAlertSettings = {
@@ -736,23 +731,14 @@ export type TrackWeather = {
 export type NotifySettings = {
   /** The server has NOTIFY_URLS. */
   serverChannels: boolean
-  events: NotifyEvents
+  switches: NotifySwitches
   weather: WeatherAlertSettings
 }
 
 export type NotifySettingsInput = {
-  events?: {
-    offline?: boolean
-    online?: boolean
-    departed?: boolean
-    arrived?: boolean
-    batteryLow?: boolean
-    weather?: boolean
-    noDestination?: boolean
-    borderCrossed?: boolean
-    passageOutlook?: boolean
-    passageWorse?: boolean
-    boundFor?: boolean
+  switches?: {
+    passages?: boolean
+    boat?: boolean
   }
   weather?: {
     gustKn?: number
@@ -780,20 +766,26 @@ export type PushEndpoint = {
 }
 
 export type PushInput = {
-  /** `PushSubscription.toJSON()` (expirationTime is ignored). */
-  subscription: {
-    endpoint: string
-    expirationTime?: number | null
-    keys: {
-      p256dh: string
-      auth: string
-    }
+  subscription: BrowserSubscription
+  switches: NotifySwitch[]
+}
+
+export type SharedPushInput = {
+  subscription: BrowserSubscription
+}
+
+/** `PushSubscription.toJSON()` (expirationTime is ignored). */
+export type BrowserSubscription = {
+  endpoint: string
+  expirationTime?: number | null
+  keys: {
+    p256dh: string
+    auth: string
   }
-  events: NotifyKind[]
 }
 
 export type PushSetting = {
-  events: NotifyKind[]
+  switches: NotifySwitch[]
 }
 
 export type BoatWithStatus = UserBoat & {
@@ -3469,8 +3461,8 @@ export interface Operations {
       endpoint: string
     }
     body: never
-    response: PushSetting
-    responseKind: 'json'
+    response: void
+    responseKind: 'none'
   }
   setSharedPush: {
     method: 'PUT'
@@ -3479,9 +3471,9 @@ export interface Operations {
       token: string
     }
     query: {}
-    body: PushInput
-    response: PushSetting
-    responseKind: 'json'
+    body: SharedPushInput
+    response: void
+    responseKind: 'none'
   }
   deleteSharedPush: {
     method: 'DELETE'
@@ -4337,8 +4329,8 @@ export const operations = {
   getTideCurve: { method: 'GET', path: '/api/v1/boats/{boatId}/tides/gauge', responseKind: 'json' },
   getCurrents: { method: 'GET', path: '/api/v1/boats/{boatId}/currents', responseKind: 'json' },
   getCurrentAt: { method: 'GET', path: '/api/v1/boats/{boatId}/currents/place', responseKind: 'json' },
-  getSharedPush: { method: 'GET', path: '/api/v1/shared/{token}/push', responseKind: 'json' },
-  setSharedPush: { method: 'PUT', path: '/api/v1/shared/{token}/push', responseKind: 'json' },
+  getSharedPush: { method: 'GET', path: '/api/v1/shared/{token}/push', responseKind: 'none' },
+  setSharedPush: { method: 'PUT', path: '/api/v1/shared/{token}/push', responseKind: 'none' },
   deleteSharedPush: { method: 'DELETE', path: '/api/v1/shared/{token}/push', responseKind: 'none' },
   getSharedWeatherNow: { method: 'GET', path: '/api/v1/shared/{token}/weather', responseKind: 'json' },
   getSharedTrack: { method: 'GET', path: '/api/v1/shared/{token}/tracks/{trackId}', responseKind: 'json' },

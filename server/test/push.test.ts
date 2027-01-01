@@ -1,10 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { createECDH, randomBytes } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { setPassword } from '../src/auth/users.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
-import { NOTIFY_KINDS } from '../src/notify/events.ts'
+import { NOTIFY_SWITCHES, SWITCH_OF, VISITOR_KINDS, type NotifyKind } from '../src/notify/events.ts'
 import { pruneVisitorSubscriptions, tagFor, vapidKeys, vapidSubject, WebPush, saveVisitorSubscription } from '../src/notify/push.ts'
 import { createShare } from '../src/shares/shares.ts'
 import { createTrip } from '../src/trips/trips.ts'
@@ -52,14 +53,14 @@ describe('Web Push (API)', () => {
     expect((await call(url, '/api/v1/push/key')).body).toEqual(a.body)
   })
 
-  it('a device subscribes, changes its events, is found by its endpoint and unsubscribes', async () => {
+  it('a device subscribes, changes its switches, is found by its endpoint and unsubscribes', async () => {
     const sub = browserSubscription()
     const params = { boatId }
     expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, query: { endpoint: sub.endpoint } })).status).toBe(404)
-    const put = await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: sub, events: ['arrived', 'departed'] } })
-    expect(put).toMatchObject({ status: 200, body: { events: ['departed', 'arrived'] } })
-    await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: sub, events: ['offline'] } })
-    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, query: { endpoint: sub.endpoint } })).body).toEqual({ events: ['offline'] })
+    const put = await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: sub, switches: ['boat', 'passages'] } })
+    expect(put).toMatchObject({ status: 200, body: { switches: ['passages', 'boat'] } })
+    await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: sub, switches: ['boat'] } })
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, query: { endpoint: sub.endpoint } })).body).toEqual({ switches: ['boat'] })
     expect((await pool.query('SELECT count(*)::int AS n FROM push_subscriptions')).rows[0].n).toBe(1)
     expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'DELETE', query: { endpoint: sub.endpoint } })).status).toBe(204)
     expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, query: { endpoint: sub.endpoint } })).status).toBe(404)
@@ -67,47 +68,45 @@ describe('Web Push (API)', () => {
 
   it('refuses http endpoints, unknown kinds and strangers', async () => {
     const params = { boatId }
-    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: browserSubscription('http://push.example/x'), events: [] } })).status).toBe(400)
-    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: browserSubscription(), events: ['engineOn'] } })).status).toBe(400)
-    expect((await call(url, '/api/v1/boats/{boatId}/push', { params, method: 'PUT', body: { subscription: browserSubscription(), events: [] } })).status).toBe(401)
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: browserSubscription('http://push.example/x'), switches: ['boat'] } })).status).toBe(400)
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: browserSubscription(), switches: ['engine'] } })).status).toBe(400)
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { params, method: 'PUT', body: { subscription: browserSubscription(), switches: ['boat'] } })).status).toBe(401)
     await setPassword(pool, 'stranger', PASSWORD)
     const res = await call(url, '/api/v1/session', { method: 'POST', body: { username: 'stranger', password: PASSWORD } })
     const other = res.headers.get('set-cookie')!.split(';')[0]!
-    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie: other, params, method: 'PUT', body: { subscription: browserSubscription(), events: [] } })).status).toBe(404)
+    expect((await call(url, '/api/v1/boats/{boatId}/push', { cookie: other, params, method: 'PUT', body: { subscription: browserSubscription(), switches: ['boat'] } })).status).toBe(404)
     expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie: other, params })).status).toBe(404)
   })
 
-  it('the owner chooses the server channels\' events', async () => {
+  it('the owner switches the server channels, both on at first', async () => {
     const params = { boatId }
     expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params })).body).toEqual({
-      // the border crossing (0.23) and the passage are off until the owner chooses it
       serverChannels: true,
-      events: { offline: true, online: true, departed: true, arrived: true, batteryLow: true, weather: true, noDestination: true, borderCrossed: false, passageOutlook: false, passageWorse: false, boundFor: false },
+      switches: { passages: true, boat: true },
       weather: { gustKn: 25, thunder: true },
     })
-    const put = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { online: false } } })
-    expect(put.body).toMatchObject({ events: { offline: true, online: false } })
-    expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { engine: true } } })).status).toBe(400)
-    // every kind can be switched (noDestination and borderCrossed were refused until 2026-12-23)
-    for (const kind of NOTIFY_KINDS) {
+    for (const which of NOTIFY_SWITCHES) {
       for (const on of [true, false]) {
-        const res = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { events: { [kind]: on } } })
-        expect(res, kind).toMatchObject({ status: 200, body: { events: { [kind]: on } } })
+        const res = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { switches: { [which]: on } } })
+        expect(res, which).toMatchObject({ status: 200, body: { switches: { [which]: on } } })
       }
     }
+    for (const body of [{ switches: { offline: true } }, { events: { offline: true } }]) {
+      expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body })).status).toBe(400)
+    }
     const w = await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { weather: { gustKn: 30 } } })
-    expect(w.body).toMatchObject({ events: { online: false }, weather: { gustKn: 30, thunder: true } })
+    expect(w.body).toMatchObject({ switches: { passages: false, boat: false }, weather: { gustKn: 30, thunder: true } })
     expect((await call(url, '/api/v1/boats/{boatId}/notify', { cookie, params, method: 'PUT', body: { weather: { gustKn: 5 } } })).status).toBe(400)
   })
 })
 
 describe('Web Push (dispatcher)', () => {
   const userId = async () => (await pool.query<{ id: string }>(`SELECT id::text FROM users WHERE username = 'skipper'`)).rows[0]!.id
-  const subscribe = async (events: string[], endpoint?: string) => {
+  const subscribe = async (switches: string[], endpoint?: string) => {
     const sub = browserSubscription(endpoint)
     await pool.query(
-      `INSERT INTO push_subscriptions (boat_id, user_id, endpoint, p256dh, auth, origin, events) VALUES ($1, $2, $3, $4, $5, 'https://boat.example', $6)`,
-      [boatId, await userId(), sub.endpoint, sub.keys.p256dh, sub.keys.auth, events],
+      `INSERT INTO push_subscriptions (boat_id, user_id, endpoint, p256dh, auth, origin, switches) VALUES ($1, $2, $3, $4, $5, 'https://boat.example', $6)`,
+      [boatId, await userId(), sub.endpoint, sub.keys.p256dh, sub.keys.auth, switches],
     )
     return sub
   }
@@ -115,7 +114,7 @@ describe('Web Push (dispatcher)', () => {
   it('refuses push addresses inside the server\'s network (owner and visitors)', async () => {
     const params = { boatId }
     for (const endpoint of ['https://10.0.0.1/x', 'https://[::1]/x', 'https://nas.local/x', 'https://router/x']) {
-      const res = await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: browserSubscription(endpoint), events: [] } })
+      const res = await call(url, '/api/v1/boats/{boatId}/push', { cookie, params, method: 'PUT', body: { subscription: browserSubscription(endpoint), switches: ['boat'] } })
       expect(res.status, endpoint).toBe(400)
     }
     const hour = 3600_000
@@ -124,15 +123,15 @@ describe('Web Push (dispatcher)', () => {
     const visitor = await call(url, '/api/v1/shared/{token}/push', {
       params: { token: share.token },
       method: 'PUT',
-      body: { subscription: browserSubscription('https://192.168.1.1/x'), events: ['arrived'] },
+      body: { subscription: browserSubscription('https://192.168.1.1/x') },
     })
     expect(visitor.status).toBe(400)
     expect((await pool.query('SELECT count(*)::int AS n FROM push_subscriptions')).rows[0].n).toBe(0)
   })
 
   it('checks the address again before sending: a host now pointing inside is dropped; no redirects', async () => {
-    await subscribe(['departed'], 'https://push.example/a')
-    await subscribe(['departed'], 'https://moved.example/b')
+    await subscribe(['passages'], 'https://push.example/a')
+    await subscribe(['passages'], 'https://moved.example/b')
     const inits: RequestInit[] = []
     const fake = (async (_u: string, init: RequestInit) => {
       inits.push(init)
@@ -146,15 +145,15 @@ describe('Web Push (dispatcher)', () => {
     expect(left.rows).toEqual([{ endpoint: 'https://push.example/a' }])
   })
 
-  it('encrypts for each device that chose the event, signs with VAPID, drops gone ones', async () => {
+  it('encrypts for each device with the switch on, signs with VAPID, drops gone ones', async () => {
     const calls: Array<{ url: string; headers: Record<string, string>; body: Buffer }> = []
     const fake = (async (u: string, init: RequestInit) => {
       calls.push({ url: String(u), headers: init.headers as Record<string, string>, body: init.body as Buffer })
       return new Response(null, { status: String(u).endsWith('/gone') ? 410 : 201 })
     }) as unknown as typeof fetch
-    await subscribe(['departed'], 'https://push.example/a')
-    await subscribe(['departed'], 'https://push.example/gone')
-    await subscribe(['offline'], 'https://push.example/c')
+    await subscribe(['passages'], 'https://push.example/a')
+    await subscribe(['passages'], 'https://push.example/gone')
+    await subscribe(['boat'], 'https://push.example/c')
     await new WebPush({ pool, log: quiet, fetch: fake, resolve: publicHost }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'departed', place: { name: 'Kiel', country: 'DE' } })
     expect(calls.map((c) => c.url).sort()).toEqual(['https://push.example/a', 'https://push.example/gone'])
     const keys = await vapidKeys(pool)
@@ -168,14 +167,14 @@ describe('Web Push (dispatcher)', () => {
     ])
   })
 
-  it('only those who have, or have not, chosen another kind too (a weather warning during a watched passage)', async () => {
+  it('only those who have, or have not, the other switch on (a weather warning during a watched passage)', async () => {
     const calls: string[] = []
     const fake = (async (u: string) => {
       calls.push(String(u))
       return new Response(null, { status: 201 })
     }) as unknown as typeof fetch
-    await subscribe(['weather'], 'https://push.example/weather')
-    await subscribe(['weather', 'passageWorse'], 'https://push.example/both')
+    await subscribe(['boat'], 'https://push.example/weather')
+    await subscribe(['boat', 'passages'], 'https://push.example/both')
     const push = new WebPush({ pool, log: quiet, fetch: fake, resolve: publicHost })
     const event = { kind: 'weather', warning: { kind: 'thunder', from: new Date().toISOString(), to: new Date().toISOString(), peakAt: new Date().toISOString(), gust: null, direction: null } } as const
     const to = async (audience?: Parameters<typeof push.send>[2]) => {
@@ -183,8 +182,8 @@ describe('Web Push (dispatcher)', () => {
       return calls.splice(0).map((u) => u.split('/').at(-1)).sort()
     }
     expect(await to()).toEqual(['both', 'weather'])
-    expect(await to({ kind: 'passageWorse', on: false })).toEqual(['weather'])
-    expect(await to({ kind: 'passageWorse', on: true })).toEqual(['both'])
+    expect(await to({ switch: 'passages', on: false })).toEqual(['weather'])
+    expect(await to({ switch: 'passages', on: true })).toEqual(['both'])
   })
 
   it('tries again only where it failed, while still wanted; a newer message replaces a waiting one', async () => {
@@ -194,8 +193,8 @@ describe('Web Push (dispatcher)', () => {
       calls.push(String(u).split('/').at(-1)!)
       return new Response(null, { status: down && String(u).endsWith('/b') ? 503 : 201 })
     }) as unknown as typeof fetch
-    await subscribe(['offline', 'online'], 'https://push.example/a')
-    await subscribe(['offline', 'online'], 'https://push.example/b')
+    await subscribe(['boat'], 'https://push.example/a')
+    await subscribe(['boat'], 'https://push.example/b')
     const push = new WebPush({ pool, log: quiet, fetch: fake, resolve: publicHost })
     const boat = { id: boatId, name: 'Blue Haven' }
     const start = Date.now()
@@ -221,17 +220,11 @@ describe('Web Push (dispatcher)', () => {
 
     down = true
     await push.send(boat, { kind: 'offline', lastSeenAt: null })
-    await pool.query(`UPDATE push_subscriptions SET events = '{}'`)
-    expect(await retry(2)).toEqual([])
-
-    // who wants only "offline" does not get it once the boat is back
-    await pool.query(`UPDATE push_subscriptions SET events = '{offline}'`)
-    await push.send(boat, { kind: 'offline', lastSeenAt: null })
-    await push.send(boat, { kind: 'online' })
+    await pool.query(`UPDATE push_subscriptions SET switches = '{passages}'`)
     expect(await retry(2)).toEqual([])
 
     // gives up after about two hours
-    await pool.query(`UPDATE push_subscriptions SET events = '{offline}'`)
+    await pool.query(`UPDATE push_subscriptions SET switches = '{boat}'`)
     await push.send(boat, { kind: 'offline', lastSeenAt: null })
     let tries = 0
     for (let m = 1; m < 300; m++) tries += (await retry(m)).length
@@ -244,7 +237,7 @@ describe('Web Push (dispatcher)', () => {
       calls.push(String(u))
       return new Response(null, { status: 201 })
     }) as unknown as typeof fetch
-    await subscribe(['arrived'])
+    await subscribe(['passages'])
     await pool.query('UPDATE boats SET user_id = NULL WHERE id = $1', [boatId])
     await new WebPush({ pool, log: quiet, fetch: fake, resolve: publicHost }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'arrived', place: null })
     expect(calls).toEqual([])
@@ -268,17 +261,19 @@ describe('Web Push for visitors of a share link', () => {
     return createShare(pool, boatId, { tripId }, null, true, new Date(Date.now() - startAgo))
   }
 
-  it('while the trip is on: departed and arrived only; a past trip refuses; the link\'s page is the target', async () => {
+  it('while the trip is on: all visitors may hear of, nothing else; a past trip refuses; the link\'s page is the target', async () => {
     const share = await tripShare(HOUR, HOUR)
     const sub = browserSubscription()
     const params = { token: share.token }
-    const put = await call(url, '/api/v1/shared/{token}/push', { params, method: 'PUT', body: { subscription: sub, events: ['offline', 'arrived', 'departed', 'batteryLow'] } })
-    expect(put).toMatchObject({ status: 200, body: { events: ['departed', 'arrived'] } })
-    expect((await call(url, '/api/v1/shared/{token}/push', { params, query: { endpoint: sub.endpoint } })).body).toEqual({ events: ['departed', 'arrived'] })
+    expect((await call(url, '/api/v1/shared/{token}/push', { params, query: { endpoint: sub.endpoint } })).status).toBe(404)
+    expect((await call(url, '/api/v1/shared/{token}/push', { params, method: 'PUT', body: { subscription: sub } })).status).toBe(204)
+    expect((await call(url, '/api/v1/shared/{token}/push', { params, query: { endpoint: sub.endpoint } })).status).toBe(204)
+    // no choice, and so no way to ask for what is the owner's
+    expect((await call(url, '/api/v1/shared/{token}/push', { params, method: 'PUT', body: { subscription: sub, switches: ['boat'] } })).status).toBe(400)
 
     const past = await tripShare(5 * HOUR, -HOUR)
-    expect((await call(url, '/api/v1/shared/{token}/push', { params: { token: past.token }, method: 'PUT', body: { subscription: sub, events: ['arrived'] } })).status).toBe(409)
-    expect((await call(url, '/api/v1/shared/{token}/push', { params: { token: 'x'.repeat(22) }, method: 'PUT', body: { subscription: sub, events: ['arrived'] } })).status).toBe(404)
+    expect((await call(url, '/api/v1/shared/{token}/push', { params: { token: past.token }, method: 'PUT', body: { subscription: sub } })).status).toBe(409)
+    expect((await call(url, '/api/v1/shared/{token}/push', { params: { token: 'x'.repeat(22) }, method: 'PUT', body: { subscription: sub } })).status).toBe(404)
 
     const bodies: string[] = []
     const fake = (async (u: string) => {
@@ -298,10 +293,10 @@ describe('Web Push for visitors of a share link', () => {
   it('"left" tells visitors when the boat will be there, owner and crew only how far (2026-12-24)', async () => {
     const share = await tripShare(HOUR, HOUR)
     const sub = browserSubscription()
-    await call(url, '/api/v1/shared/{token}/push', { params: { token: share.token }, method: 'PUT', body: { subscription: sub, events: ['departed'] } })
+    await call(url, '/api/v1/shared/{token}/push', { params: { token: share.token }, method: 'PUT', body: { subscription: sub } })
     const own = browserSubscription()
     const { rows } = await pool.query('SELECT id FROM users LIMIT 1')
-    await pool.query(`INSERT INTO push_subscriptions (boat_id, user_id, endpoint, p256dh, auth, origin, events) VALUES ($1, $2, $3, $4, $5, 'https://boat.example', '{departed}')`, [boatId, rows[0].id, own.endpoint, own.keys.p256dh, own.keys.auth])
+    await pool.query(`INSERT INTO push_subscriptions (boat_id, user_id, endpoint, p256dh, auth, origin, switches) VALUES ($1, $2, $3, $4, $5, 'https://boat.example', '{passages}')`, [boatId, rows[0].id, own.endpoint, own.keys.p256dh, own.keys.auth])
     const sent: string[] = []
     class Spy extends WebPush {
       override async deliver(_rows: never, payload: { url: string; body: string }) {
@@ -316,14 +311,14 @@ describe('Web Push for visitors of a share link', () => {
 
   it('another destination reaches visitors once, without the outlook, which only owner and crew get; on a track too', async () => {
     const share = await tripShare(HOUR, HOUR)
-    await call(url, '/api/v1/shared/{token}/push', { params: { token: share.token }, method: 'PUT', body: { subscription: browserSubscription(), events: ['boundFor', 'passageOutlook'] } })
+    await call(url, '/api/v1/shared/{token}/push', { params: { token: share.token }, method: 'PUT', body: { subscription: browserSubscription() } })
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO tracks (boat_id, start_ts, end_ts, geom, point_count, distance_m, start_position, end_position, ended)
        VALUES ($1, now() - interval '2 hours', now(), 'LINESTRING(10 54, 10 54.1)', 2, 11000, 'POINT(10 54)', 'POINT(10 54.1)', false) RETURNING id::text`,
       [boatId],
     )
     const track = await createShare(pool, boatId, { trackId: rows[0]!.id }, null)
-    await call(url, '/api/v1/shared/{token}/push', { params: { token: track.token }, method: 'PUT', body: { subscription: browserSubscription(), events: ['boundFor'] } })
+    await call(url, '/api/v1/shared/{token}/push', { params: { token: track.token }, method: 'PUT', body: { subscription: browserSubscription() } })
     const sent: string[] = []
     class Spy extends WebPush {
       override async deliver(_rows: never, payload: { url: string; title: string }) {
@@ -333,9 +328,7 @@ describe('Web Push for visitors of a share link', () => {
     }
     const push = new Spy({ pool, log: quiet })
     const event = { kind: 'boundFor' as const, place: { name: 'Marstal', country: 'DK' } }
-    await push.send({ id: boatId, name: 'Blue Haven' }, { ...event, outlook: { level: 3, warnings: [], arrive: null } }, { kind: 'passageOutlook', on: true })
-    expect(sent).toEqual([])
-    await push.send({ id: boatId, name: 'Blue Haven' }, event, { kind: 'passageOutlook', on: false })
+    await push.send({ id: boatId, name: 'Blue Haven' }, { ...event, outlook: { level: 3, warnings: [], arrive: null } })
     expect(sent).toEqual(['share: Now bound for Marstal', 'share: Now bound for Marstal'])
   })
 
@@ -348,7 +341,7 @@ describe('Web Push for visitors of a share link', () => {
         [boatId, hoursAgo],
       )
       const share = await createShare(pool, boatId, { trackId: rows[0]!.id }, null)
-      await saveVisitorSubscription(pool, { boatId, shareId: share.id, sub: browserSubscription(), origin: 'https://boat.example', events: ['borderCrossed'] })
+      await saveVisitorSubscription(pool, { boatId, shareId: share.id, sub: browserSubscription(), origin: 'https://boat.example' })
     }
     const sent: string[] = []
     class Spy extends WebPush {
@@ -371,12 +364,61 @@ describe('Web Push for visitors of a share link', () => {
     const share = await tripShare(HOUR, HOUR)
     const params = { token: share.token }
     for (let i = 0; i < 3; i++) {
-      await call(url, '/api/v1/shared/{token}/push', { params, method: 'PUT', body: { subscription: browserSubscription(), events: ['arrived'] } })
+      await call(url, '/api/v1/shared/{token}/push', { params, method: 'PUT', body: { subscription: browserSubscription() } })
     }
     expect(await pruneVisitorSubscriptions(pool, new Date())).toBe(0)
     expect(await pruneVisitorSubscriptions(pool, new Date(Date.now() + 2 * HOUR))).toBe(3)
-    await call(url, '/api/v1/shared/{token}/push', { params, method: 'PUT', body: { subscription: browserSubscription(), events: ['arrived'] } })
+    await call(url, '/api/v1/shared/{token}/push', { params, method: 'PUT', body: { subscription: browserSubscription() } })
     await pool.query('DELETE FROM share_links WHERE id = $1', [share.id])
     expect((await pool.query('SELECT count(*)::int AS n FROM push_subscriptions')).rows[0].n).toBe(0)
+  })
+})
+
+describe('switches instead of boxes (migration 0084)', () => {
+  it('a switch is on where one of its kinds was; nothing ticked is off; visitors stay', async () => {
+    const sql = readFileSync(new URL('../migrations/0084_notify_switches.sql', import.meta.url), 'utf8')
+    // before the transaction, which locks the tables
+    const share = await createShare(pool, boatId, { tripId: await createTrip(pool, boatId, { title: 'Summer', start: new Date(Date.now() - 3600_000).toISOString(), end: new Date(Date.now() + 3600_000).toISOString() }) }, null)
+    const client = await pool.connect()
+    try {
+      await client.query('BEGIN')
+      // as it was before
+      await client.query(`ALTER TABLE push_subscriptions DROP COLUMN switches, ADD COLUMN events text[] NOT NULL DEFAULT '{}'`)
+      await client.query('ALTER TABLE boats DROP COLUMN notify_switches, ADD COLUMN notify_events jsonb')
+      const user = (await client.query(`SELECT id FROM users LIMIT 1`)).rows[0].id
+      const add = (name: string, events: string[], visitor = false) =>
+        client.query(`INSERT INTO push_subscriptions (boat_id, user_id, share_link_id, endpoint, p256dh, auth, origin, events) VALUES ($1, $2, $3, $4, 'p', 'a', 'https://boat.example', $5)`, [boatId, visitor ? null : user, visitor ? share.id : null, name, events])
+      await add('early', ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather'])
+      await add('battery', ['batteryLow'])
+      await add('border', ['borderCrossed'])
+      await add('none', [])
+      await add('visitor', ['arrived'], true)
+      const choices: Array<[object | null, object | null]> = [
+        [null, null],
+        [{ online: false }, { passages: true, boat: true }],
+        [{ departed: false, arrived: false, noDestination: false }, { passages: false, boat: true }],
+        [{ departed: false, arrived: false, noDestination: false, boundFor: true }, { passages: true, boat: true }],
+        [{ offline: false, online: false, batteryLow: false, weather: false }, { passages: true, boat: false }],
+      ]
+      const ids: string[] = []
+      for (const [events] of choices) ids.push((await client.query('INSERT INTO boats (notify_events) VALUES ($1) RETURNING id::text', [events && JSON.stringify(events)])).rows[0].id)
+      await client.query(sql)
+      const { rows } = await client.query('SELECT endpoint, switches FROM push_subscriptions ORDER BY endpoint')
+      expect(rows).toEqual([
+        { endpoint: 'battery', switches: ['boat'] },
+        { endpoint: 'border', switches: ['passages'] },
+        { endpoint: 'early', switches: ['passages', 'boat'] },
+        { endpoint: 'visitor', switches: [] },
+      ])
+      const boats = await client.query('SELECT notify_switches AS s FROM boats WHERE id = ANY ($1::bigint[]) ORDER BY id', [ids])
+      expect(boats.rows.map((b) => b.s)).toEqual(choices.map(([, switches]) => switches))
+    } finally {
+      await client.query('ROLLBACK')
+      client.release()
+    }
+  })
+
+  it('visitors only ever hear of passages', () => {
+    expect(VISITOR_KINDS.every((k: NotifyKind) => SWITCH_OF[k] === 'passages')).toBe(true)
   })
 })

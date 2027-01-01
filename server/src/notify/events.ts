@@ -60,10 +60,24 @@ export interface BatteryState {
 }
 
 export type NotifyKind = NotifyEvent['kind']
-export const NOTIFY_KINDS: readonly NotifyKind[] = ['offline', 'online', 'departed', 'arrived', 'batteryLow', 'weather', 'noDestination', 'borderCrossed', 'passageOutlook', 'passageWorse', 'boundFor']
-/** Kinds added later are off until chosen (owner's decision 2026-12-18), also for the server channels. */
-export const OFF_UNTIL_CHOSEN: readonly NotifyKind[] = ['borderCrossed', 'passageOutlook', 'passageWorse', 'boundFor']
-/** The kinds visitors on share pages may get. */
+/** All that owner and crew choose, per device and for the server channels (owner's decision 2027-01-01: no boxes for single kinds). */
+export type NotifySwitch = 'passages' | 'boat'
+export const NOTIFY_SWITCHES: readonly NotifySwitch[] = ['passages', 'boat']
+/** The switch each kind belongs to; a new kind joins one of them. */
+export const SWITCH_OF: Record<NotifyKind, NotifySwitch> = {
+  departed: 'passages',
+  passageOutlook: 'passages',
+  passageWorse: 'passages',
+  boundFor: 'passages',
+  noDestination: 'passages',
+  borderCrossed: 'passages',
+  arrived: 'passages',
+  offline: 'boat',
+  online: 'boat',
+  batteryLow: 'boat',
+  weather: 'boat',
+}
+/** The kinds visitors on share pages get, all of them or none. */
 export const VISITOR_KINDS: readonly NotifyKind[] = ['departed', 'arrived', 'borderCrossed', 'boundFor']
 
 /** The dashboard's query for an event's link: the Weather tab for warnings, the destination picker for the reminder, the Passage tab (it opens on Ahead) for the passage. */
@@ -175,9 +189,9 @@ export function diffAlerts(prev: AlertState | undefined, now: AlertSnapshot): { 
   return { state, events }
 }
 
-/** Only those who have (`on`) or have not chosen another kind too. */
+/** Only those who have another switch on (`on`), or off. */
 export interface Audience {
-  kind: NotifyKind
+  switch: NotifySwitch
   on: boolean
 }
 

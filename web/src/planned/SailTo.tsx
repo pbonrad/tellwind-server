@@ -132,6 +132,7 @@ function Sail({ boat, position, destination, known, to }: { boat: BoatWithStatus
     end: to,
     line: route?.line.coordinates ?? null,
     sail: {
+      fixed: !!to,
       saving: sailTo.isPending || set.isPending,
       error: error ? errorText(error) : null,
       save: (line, unchanged) => {
@@ -144,9 +145,12 @@ function Sail({ boat, position, destination, known, to }: { boat: BoatWithStatus
   const view = useMemo(() => ({ type: 'LineString' as const, coordinates: route?.line.coordinates ?? [from, ...(to ? [to] : [])].map((p) => [p.longitude, p.latitude]) }), [from, to?.latitude, to?.longitude, route])
   if (!editor) return <Loading />
   const name = endOf(editor, known.places)
+  // a saved route as it is counts as sailed before, whatever the map says of its harbours
+  const overLand = !(route && !editor.dirty) && !editor.way.stale && !!editor.way.way?.land?.length
   const sail = {
     label: name ? t('destination.sailTo', { place: name }) : t('sail.here'),
-    compare: <Compare boatId={boat.id} editor={editor} name={name} destination={destination} from={from} speed={known.speed} ownSpeed={known.ownSpeed} />,
+    overLand,
+    compare: <Compare boatId={boat.id} editor={editor} overLand={overLand} name={name} destination={destination} from={from} speed={known.speed} ownSpeed={known.ownSpeed} />,
   }
   return (
     <div className="dash track-page route-page">
@@ -186,12 +190,12 @@ function endOf({ drawing: { points }, way }: RouteEditor, places: KnownPlace[]):
   return place ? shortEndName(named(place)) : (harbour?.name ?? null)
 }
 
-/** Distance, arrival and how demanding it is, there and to the destination now: both at the speed of the dashboard's ETA and with the locks and bridges on the way. */
-function Compare({ boatId, editor, name, destination: d, from, speed, ownSpeed }: { boatId: string; editor: RouteEditor; name: string | null; destination: Destination | null; from: { ts: string }; speed: number; ownSpeed: boolean }) {
+/** Distance, arrival and how demanding it is, there and to the destination now (neither over land: nobody sails that, sailor and UX review 2027-01-01): both at the speed of the dashboard's ETA and with the locks and bridges on the way. */
+function Compare({ boatId, editor, overLand, name, destination: d, from, speed, ownSpeed }: { boatId: string; editor: RouteEditor; overLand: boolean; name: string | null; destination: Destination | null; from: { ts: string }; speed: number; ownSpeed: boolean }) {
   const { points } = editor.drawing
   // nothing of the straight line while the way is being worked out
   const distance = editor.complete ? lengthOf(points) : null
-  const arrive = distance !== null && editor.way.settled ? new Date(Date.parse(from.ts) + (distance / speed + (editor.way.way?.stopSeconds ?? 0)) * 1000) : null
+  const arrive = distance !== null && editor.way.settled && !overLand ? new Date(Date.parse(from.ts) + (distance / speed + (editor.way.way?.stopSeconds ?? 0)) * 1000) : null
   const level = useDrawnLevel(boatId, arrive ? points : null)
   const now = new Date()
   const row = (label: string, far: number | null, eta: string | null, rated: ReactNode) => (
@@ -210,7 +214,7 @@ function Compare({ boatId, editor, name, destination: d, from, speed, ownSpeed }
     // its own roles: laid out as a grid it is no table to some browsers
     <table role="table" className="sail-compare" aria-label={t('sail.compare')}>
       <tbody>
-        {row(name ?? t('sail.new'), distance, arrive && (ownSpeed ? formatEta : formatEtaAbout)(arrive, now), <LevelBadge level={level ?? null} />)}
+        {row(name ?? t('sail.new'), distance, arrive && (ownSpeed ? formatEta : formatEtaAbout)(arrive, now), overLand ? t(points.length > 2 ? 'way.land' : 'sail.overLand') : <LevelBadge level={level ?? null} />)}
         {d ? row(t('sail.now', { place: shortEndName(d) }), d.distance, d.eta ? formatEta(d.eta, now) : null, <LevelNow boatId={boatId} destination={d} />) : null}
       </tbody>
     </table>

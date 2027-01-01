@@ -1,19 +1,18 @@
 import type { FastifyBaseLogger } from 'fastify'
 import type { Pool } from '../db.ts'
 import type { Channel } from './channels/index.ts'
-import { type Audience, linkQuery, NOTIFY_KINDS, OFF_UNTIL_CHOSEN, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
+import { type Audience, linkQuery, NOTIFY_SWITCHES, SWITCH_OF, type Dispatcher, type NotifyEvent, type NotifyKind, type NotifySwitch } from './events.ts'
 import { zoneClock } from './clock.ts'
 import { messageFor } from './messages.ts'
 import { tagOf } from './push.ts'
 import { RetryQueue } from './retry.ts'
 
-/** The owner's choice for the server channels (`boats.notify_events`); unset kinds are on, except `OFF_UNTIL_CHOSEN`. */
-export type NotifyEvents = Record<NotifyKind, boolean>
+/** The owner's choice for the server channels (`boats.notify_switches`); on until switched off. */
+export type NotifySwitches = Record<NotifySwitch, boolean>
 
-export async function getNotifyEvents(pool: Pool, boatId: string): Promise<NotifyEvents> {
-  const { rows } = await pool.query<{ e: Partial<NotifyEvents> | null }>('SELECT notify_events AS e FROM boats WHERE id = $1', [boatId])
-  const set = rows[0]?.e ?? {}
-  return Object.fromEntries(NOTIFY_KINDS.map((k) => [k, set[k] ?? !OFF_UNTIL_CHOSEN.includes(k)])) as NotifyEvents
+export async function getNotifySwitches(pool: Pool, boatId: string): Promise<NotifySwitches> {
+  const { rows } = await pool.query<{ s: Partial<NotifySwitches> | null }>('SELECT notify_switches AS s FROM boats WHERE id = $1', [boatId])
+  return Object.fromEntries(NOTIFY_SWITCHES.map((k) => [k, rows[0]?.s?.[k] ?? true])) as NotifySwitches
 }
 
 /** The dashboard of a boat (and its tab), when PUBLIC_URL is set. */
@@ -42,7 +41,7 @@ export class ServerChannels implements Dispatcher {
   }
 
   async wants(boatId: string, kind: NotifyKind): Promise<boolean> {
-    return this.#channels.length > 0 && (await getNotifyEvents(this.#pool, boatId))[kind]
+    return this.#channels.length > 0 && (await getNotifySwitches(this.#pool, boatId))[SWITCH_OF[kind]]
   }
 
   async send(boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience): Promise<void> {
@@ -64,8 +63,8 @@ export class ServerChannels implements Dispatcher {
 
   /** `skipped`: not wanted. The owner's choice is read each time: it may have changed before a retry. */
   async #sendTo(channel: Channel, boat: { id: string; name: string }, event: NotifyEvent, audience?: Audience): Promise<'sent' | 'failed' | 'skipped'> {
-    const chosen = await getNotifyEvents(this.#pool, boat.id)
-    if (!chosen[event.kind] || (audience && chosen[audience.kind] !== audience.on)) return 'skipped'
+    const chosen = await getNotifySwitches(this.#pool, boat.id)
+    if (!chosen[SWITCH_OF[event.kind]] || (audience && chosen[audience.switch] !== audience.on)) return 'skipped'
     const now = new Date()
     const clock = this.#timeZone ? zoneClock(this.#timeZone, now) : undefined
     const message = messageFor(boat.name, event, dashboardUrl(this.#publicUrl, boat.id, event.kind), now, false, clock)

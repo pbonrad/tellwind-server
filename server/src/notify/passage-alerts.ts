@@ -88,7 +88,7 @@ export class PassageAlerts {
     for (const id of this.#covered) if (!underWay.has(id)) this.#covered.delete(id)
     let sent = 0
     for (const boat of boats) {
-      const wanted = await Promise.all(opts.dispatchers.flatMap((d) => [d.wants(boat.id, 'passageOutlook'), d.wants(boat.id, 'passageWorse')]))
+      const wanted = await Promise.all(opts.dispatchers.map((d) => d.wants(boat.id, 'passageWorse'))) // its outlook has the same switch
       if (!wanted.some(Boolean)) {
         this.#covered.delete(boat.id)
         continue

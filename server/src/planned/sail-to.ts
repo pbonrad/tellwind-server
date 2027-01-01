@@ -24,6 +24,8 @@ const FAR_ROUND = 2
 const SHORT = 5 * NM
 /** So far (m) the boat may have sailed on while somebody decided; further, the line starts where it is now. */
 const MOVED = 0.2 * NM
+/** The stretch from the boat to the line's next point is only looked at up to so far (m): each mile asks for more tiles (security review X1, 2027-01-01). */
+const LOOKED_AT = 50 * NM
 /** A boat not heard from for so long (ms) keeps no temporary route. */
 const SILENT = 24 * 3_600_000
 
@@ -106,7 +108,7 @@ async function fromTheBoat(line: ParsedRoute['coordinates'], boat: LatLon, isCle
   if (moved <= MOVED || moved > NEAR_ROUTE) return line
   const rest = locate(line, boat, 0).line.slice(2) as ParsedRoute['coordinates']
   const start: ParsedRoute['coordinates'][number] = [boat.lon, boat.lat]
-  return rest[0] && (await isClear([start, rest[0]])) ? [start, ...rest] : line
+  return rest[0] && haversine(boat, { lat: rest[0][1]!, lon: rest[0][0]! }) <= LOOKED_AT && (await isClear([start, rest[0]])) ? [start, ...rest] : line
 }
 
 /** Saves the line as a temporary route and makes its end the destination, both or neither; 409 when it cannot be. Returns the route's id. */
@@ -119,6 +121,10 @@ export async function sailTo(
   const w = await whereabouts(pool, boatId)
   if (!w) throw refused('no_position')
   const line = await fromTheBoat(coordinates, w.boat, opts.isClear)
+  // refused before anybody is asked for the names of its ends
+  const length = line.reduce((sum, p, i) => (i ? sum + haversine({ lat: line[i - 1]![1]!, lon: line[i - 1]![0]! }, { lat: p[1]!, lon: p[0]! }) : 0), 0)
+  const { problem: refusal } = check(line, length, w)
+  if (refusal) throw refused(refusal)
   const ends = await endsOfDrawn(pool, opts.geocoder, boatId, line)
   return withTrackLock(pool, boatId, async (client) => {
     const { id } = await storeDrawn(client, boatId, line, ends, { through: opts.through, temporary: true })

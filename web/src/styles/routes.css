@@ -2603,6 +2603,10 @@
 }
 .sail-to {
   min-width: 0;
+}
+/* the button is a flex box: a long harbour's name ends in … only in an element of its own */
+.sail-to > span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

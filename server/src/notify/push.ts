@@ -2,7 +2,7 @@ import { checkEndpoint, resolveHost, type EndpointCheck, type ResolveHost } from
 import type { FastifyBaseLogger } from 'fastify'
 import { generateRequestDetails, generateVAPIDKeys } from 'web-push'
 import type { Pool } from '../db.ts'
-import { type Audience, linkQuery, VISITOR_KINDS, type Dispatcher, type NotifyEvent, type NotifyKind } from './events.ts'
+import { type Audience, linkQuery, SWITCH_OF, VISITOR_KINDS, type Dispatcher, type NotifyEvent, type NotifyKind, type NotifySwitch } from './events.ts'
 import { deviceClock } from './clock.ts'
 import { messageFor } from './messages.ts'
 import { RetryQueue } from './retry.ts'
@@ -106,13 +106,13 @@ const VISITOR_SHARES = `
   FROM push_subscriptions s JOIN share_links l ON l.id = s.share_link_id
   LEFT JOIN trips tr ON tr.id = l.trip_id
   LEFT JOIN tracks tk ON tk.id = l.track_id
- WHERE l.boat_id = $1 AND $2 = ANY (s.events) AND (l.expires_at IS NULL OR l.expires_at > $3)
+ WHERE l.boat_id = $1 AND (l.expires_at IS NULL OR l.expires_at > $3)
    AND ((tr.id IS NOT NULL AND $3 BETWEEN tr.start_ts AND tr.end_ts)
         OR ($2 IN ('arrived', 'boundFor', 'borderCrossed') AND tk.id IS NOT NULL AND tk.end_ts >= $3::timestamptz - interval '30 minutes'))`
 
 /**
- * Web Push to the boat's owner and crew (each device with its chosen kinds; only while the user may still
- * see the boat and is not deactivated) and to visitors of its share links (`VISITOR_KINDS`, while
+ * Web Push to the boat's owner and crew (each device with its switches; only while the user may still
+ * see the boat and is not deactivated) and to visitors of its share links (`VISITOR_KINDS`, all of them, while
  * the trip is on; a shared track's visitors get its arrival, another destination and another country). Subscriptions the push service reports gone
  * are deleted; those it could not reach are tried again (retry.ts).
  */
@@ -137,8 +137,8 @@ export class WebPush implements Dispatcher {
 
   async wants(boatId: string, kind: NotifyKind): Promise<boolean> {
     const { rows } = await this.#pool.query(
-      `SELECT 1 FROM push_subscriptions WHERE boat_id = $1 AND $2 = ANY (events) AND (user_id IS NOT NULL OR $2 = ANY ($3)) LIMIT 1`,
-      [boatId, kind, VISITOR_KINDS],
+      `SELECT 1 FROM push_subscriptions WHERE boat_id = $1 AND CASE WHEN user_id IS NULL THEN $3 ELSE $2 = ANY (switches) END LIMIT 1`,
+      [boatId, SWITCH_OF[kind], VISITOR_KINDS.includes(kind)],
     )
     return rows.length > 0
   }
@@ -172,19 +172,18 @@ export class WebPush implements Dispatcher {
     const { rows } = await this.#pool.query<SubRow>(
       `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin
          FROM push_subscriptions s JOIN users u ON u.id = s.user_id AND u.disabled_at IS NULL
-        WHERE s.boat_id = $1 AND $2 = ANY (s.events) AND ($3::text IS NULL OR ($3 = ANY (s.events)) = $4::boolean) AND ($5::bigint IS NULL OR s.id = $5)
+        WHERE s.boat_id = $1 AND $2 = ANY (s.switches) AND ($3::text IS NULL OR ($3 = ANY (s.switches)) = $4::boolean) AND ($5::bigint IS NULL OR s.id = $5)
           AND (EXISTS (SELECT 1 FROM boats b WHERE b.id = s.boat_id AND b.user_id = s.user_id)
                OR EXISTS (SELECT 1 FROM boat_crew c WHERE c.boat_id = s.boat_id AND c.user_id = s.user_id))`,
-      [boat.id, event.kind, audience?.kind ?? null, audience?.on ?? null, only],
+      [boat.id, SWITCH_OF[event.kind], audience?.switch ?? null, audience?.on ?? null, only],
     )
     const urgency = messageFor(boat.name, event, undefined, now).priority === 'high' ? 'high' : 'normal'
     const tag = tagOf(boat.id, event)
     if (rows.length) await deliver(rows, { ...text(false), url: `/boats/${boat.id}${linkQuery(event.kind)}`, tag })
     if (!VISITOR_KINDS.includes(event.kind)) return { reached, failed }
     const visitors = await this.#pool.query<SubRow & { token: string }>(
-      `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin, l.token ${VISITOR_SHARES} AND ($4::bigint IS NULL OR s.id = $4)
-          AND ($5::text IS NULL OR ($5 = ANY (s.events)) = $6::boolean)`,
-      [boat.id, event.kind, now, only, audience?.kind ?? null, audience?.on ?? null],
+      `SELECT s.id::text, s.endpoint, s.p256dh, s.auth, s.origin, l.token ${VISITOR_SHARES} AND ($4::bigint IS NULL OR s.id = $4)`,
+      [boat.id, event.kind, now, only],
     )
     const byToken = new Map<string, SubRow[]>()
     for (const v of visitors.rows) byToken.set(v.token, [...(byToken.get(v.token) ?? []), v])
@@ -229,19 +228,19 @@ export const tagOf = (boatId: string, event: NotifyEvent) =>
 /** A device's subscription to a boat (owner or crew). */
 export async function saveUserSubscription(
   pool: Pool,
-  opts: { boatId: string; userId: string; sub: BrowserSubscription; origin: string; events: NotifyKind[] },
+  opts: { boatId: string; userId: string; sub: BrowserSubscription; origin: string; switches: readonly NotifySwitch[] },
 ): Promise<void> {
   await pool.query(
-    `INSERT INTO push_subscriptions (boat_id, user_id, endpoint, p256dh, auth, origin, events) VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO push_subscriptions (boat_id, user_id, endpoint, p256dh, auth, origin, switches) VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (boat_id, endpoint) WHERE user_id IS NOT NULL
-     DO UPDATE SET user_id = $2, p256dh = $4, auth = $5, origin = $6, events = $7`,
-    [opts.boatId, opts.userId, opts.sub.endpoint, opts.sub.keys.p256dh, opts.sub.keys.auth, opts.origin, opts.events],
+     DO UPDATE SET user_id = $2, p256dh = $4, auth = $5, origin = $6, switches = $7`,
+    [opts.boatId, opts.userId, opts.sub.endpoint, opts.sub.keys.p256dh, opts.sub.keys.auth, opts.origin, opts.switches],
   )
 }
 
-export async function findUserSubscription(pool: Pool, boatId: string, endpoint: string): Promise<(SubRow & { events: NotifyKind[] }) | undefined> {
-  const { rows } = await pool.query<SubRow & { events: NotifyKind[] }>(
-    `SELECT id::text, endpoint, p256dh, auth, origin, events FROM push_subscriptions
+export async function findUserSubscription(pool: Pool, boatId: string, endpoint: string): Promise<(SubRow & { switches: NotifySwitch[] }) | undefined> {
+  const { rows } = await pool.query<SubRow & { switches: NotifySwitch[] }>(
+    `SELECT id::text, endpoint, p256dh, auth, origin, switches FROM push_subscriptions
       WHERE boat_id = $1 AND endpoint = $2 AND user_id IS NOT NULL`,
     [boatId, endpoint],
   )
@@ -256,22 +255,19 @@ export async function deleteUserSubscription(pool: Pool, boatId: string, endpoin
 /** A visitor's subscription to a share link. */
 export async function saveVisitorSubscription(
   pool: Pool,
-  opts: { boatId: string; shareId: string; sub: BrowserSubscription; origin: string; events: NotifyKind[] },
+  opts: { boatId: string; shareId: string; sub: BrowserSubscription; origin: string },
 ): Promise<void> {
   await pool.query(
-    `INSERT INTO push_subscriptions (boat_id, share_link_id, endpoint, p256dh, auth, origin, events) VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO push_subscriptions (boat_id, share_link_id, endpoint, p256dh, auth, origin) VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (share_link_id, endpoint) WHERE share_link_id IS NOT NULL
-     DO UPDATE SET p256dh = $4, auth = $5, origin = $6, events = $7`,
-    [opts.boatId, opts.shareId, opts.sub.endpoint, opts.sub.keys.p256dh, opts.sub.keys.auth, opts.origin, opts.events],
+     DO UPDATE SET p256dh = $4, auth = $5, origin = $6`,
+    [opts.boatId, opts.shareId, opts.sub.endpoint, opts.sub.keys.p256dh, opts.sub.keys.auth, opts.origin],
   )
 }
 
-export async function findVisitorSubscription(pool: Pool, shareId: string, endpoint: string): Promise<NotifyKind[] | undefined> {
-  const { rows } = await pool.query<{ events: NotifyKind[] }>(
-    'SELECT events FROM push_subscriptions WHERE share_link_id = $1 AND endpoint = $2',
-    [shareId, endpoint],
-  )
-  return rows[0]?.events
+export async function hasVisitorSubscription(pool: Pool, shareId: string, endpoint: string): Promise<boolean> {
+  const { rowCount } = await pool.query('SELECT 1 FROM push_subscriptions WHERE share_link_id = $1 AND endpoint = $2', [shareId, endpoint])
+  return (rowCount ?? 0) > 0
 }
 
 export async function countVisitorSubscriptions(pool: Pool, shareId: string): Promise<number> {

@@ -187,13 +187,15 @@ export interface FreshRoute {
   /** A whole line to begin with. */
   line?: number[][] | null
   /** Saving makes it the way to another destination; `unchanged`: `line` as it came. */
-  sail?: { save: (line: { coordinates: Point[]; through: Point[] }, unchanged: boolean) => Promise<unknown>; saving: boolean; error: string | null }
+  sail?: { /** The place was chosen from the list: a tap on the map does not change it, only dragging its point. */ fixed: boolean; save: (line: { coordinates: Point[]; through: Point[] }, unchanged: boolean) => Promise<unknown>; saving: boolean; error: string | null }
 }
 
 /** Another destination: what the button says, and the new way beside the one sailed now. */
 export interface SailBar {
   label: string
   compare: ReactNode
+  /** The line lies over land: the button is there, but not the thing to press. */
+  overLand: boolean
 }
 
 /** A new route set point by point, or suggested between two (owner's wish 2026-12-24: chosen before the first point); remembered in this browser. */
@@ -288,6 +290,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
   const selected = drawing?.selected ?? null
   const canPass = canWork && !working && (through.length < MOST_THROUGH || (selected !== null && through.includes(selected)))
   const sailing = !!sail
+  const fixed = !!sail?.fixed
   const twoOnly = automatic && boat.details.draft !== null
   const draft = working ? searched.progress.lines : NO_LINES
   const askNow = useRef<(index?: number, end?: End) => void>(() => {})
@@ -298,7 +301,8 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       snapTo,
       full,
       // automatic has a start and an end: another tap moves the end; of another destination also once the way there is drawn
-      onAppend: (at: Point) => change((d) => (twoOnly && sailing && d.points.length > 2 ? replacePoints(d, [d.points[0]!, rounded(at)]) : twoOnly && d.points.length === 2 ? movePoint(d, 1, at) : append(d, at))),
+      // without suggestions the way drawn to it stays. A place chosen from the list is not moved by a stray tap (UX review U2, 2027-01-01)
+      onAppend: (at: Point) => change((d) => (fixed && d.points.length > 1 ? d : sailing && !twoOnly && d.points.length > 1 ? movePoint(d, d.points.length - 1, at) : twoOnly && sailing && d.points.length > 2 ? replacePoints(d, [d.points[0]!, rounded(at)]) : twoOnly && d.points.length === 2 ? movePoint(d, 1, at) : append(d, at))),
       onInsert: (i: number, at: Point) => change((d) => insertAfter(d, i, at)),
       onMove: (i: number, to: Point) => move(i, to),
       onNudge: (i: number, to: Point) => move(i, to, true),
@@ -314,7 +318,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
       // beside one point the map stays where the user has it
       fitDraft: !searched.part,
     }),
-    [drawing, snapTo, full, change, move, others, otherLines, suggested, choose, twoOnly, sailing, through, moved, canPass, draft, searched.part],
+    [drawing, snapTo, full, change, move, others, otherLines, suggested, choose, twoOnly, sailing, fixed, through, moved, canPass, draft, searched.part],
   )
   useEffect(() => {
     left.current = false
@@ -449,7 +453,7 @@ export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDon
     // not across land while the way is still being worked out
     complete: coordinates.length >= 2 && !(sail && (working || (toAsk && tried.current !== two))),
     saving: sail ? sail.saving : draw.isPending || changeLine.isPending,
-    sail: sailing ? { movesEnd: twoOnly } : null,
+    sail: sailing ? { movesEnd: !fixed } : null,
     error: sail ? sail.error : failed && (isApiError(failed, 409) && (failed.code === 'changed' || failed.code === 'same_line') ? t(`editor.error.${failed.code}`) : isApiError(failed, 409) && failed.code === 'on_board' ? t('editor.onBoard') : errorText(failed)),
     followed: !!state.route && course?.course?.following?.routeId === state.route.id,
     change,
@@ -574,9 +578,9 @@ const hintOf = ({ drawing: { points, selected }, route, how, map, sail }: RouteE
         ? t(map.onThrough && selected > 0 && selected < points.length - 1 ? 'editor.selectedThrough' : 'editor.selected', { number: String(selected + 1) })
         : points.length === 0
           ? t('editor.start')
-          : sail?.movesEnd
-            ? t('sail.change')
-            : route || sail
+          : sail
+            ? t(sail.movesEnd ? 'sail.change' : 'sail.drag')
+            : route
               ? t('editor.change')
               : t('editor.next')
 
@@ -871,8 +875,8 @@ function SaveButtons({ editor, short = false, sail }: { editor: RouteEditor; sho
   const { route, complete, dirty, saving } = editor
   if (sail) {
     return (
-      <button type="button" className="button-primary sail-to" disabled={!complete || saving} onClick={editor.save}>
-        {sail.label}
+      <button type="button" className={`${sail.overLand ? 'button-secondary' : 'button-primary'} sail-to`} disabled={!complete || saving} onClick={editor.save}>
+        <span>{sail.label}</span>
       </button>
     )
   }

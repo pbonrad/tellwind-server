@@ -192,10 +192,10 @@ describe('weather warnings (worker step)', () => {
     // during a watched passage only those without "gets worse"; the others when it is over
     covered = true
     expect(await run(42)).toEqual([[42, true]])
-    expect(audiences).toEqual([{ kind: 'passageWorse', on: false }])
+    expect(audiences).toEqual([{ switch: 'passages', on: false }])
     covered = false
     expect(await run(42)).toEqual([[42, false]])
-    expect(audiences).toEqual([{ kind: 'passageWorse', on: true }])
+    expect(audiences).toEqual([{ switch: 'passages', on: true }])
     // told before the strongest gust was kept: not again because of the update
     await pool.query(`UPDATE boat_alerts SET weather = '{"kinds": ["gusts"]}' WHERE boat_id = $1`, [boatId])
     expect(await run(50)).toEqual([])

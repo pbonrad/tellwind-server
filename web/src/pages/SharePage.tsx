@@ -42,7 +42,7 @@ export function SharePage() {
   const view = useSharedView(token)
   return (
     <ShareShell
-      notify={view.data?.live ? { token, boatName: view.data.boat.name ?? t('app.name') } : undefined}
+      notify={view.data?.live ? { token, boatName: view.data.boat.name ?? t('app.name'), track: view.data.kind === 'track' } : undefined}
       units={view.data !== undefined}
     >
       {view.isPending ? (
@@ -64,7 +64,7 @@ export function ShareShell({
   units = true,
 }: {
   children: ReactNode
-  notify?: { token: string; boatName: string } | undefined
+  notify?: { token: string; boatName: string; track: boolean } | undefined
   units?: boolean
 }) {
   return (
@@ -75,7 +75,7 @@ export function ShareShell({
           <span>{t('app.name')}</span>
         </div>
         <div className="topbar-end">
-          {notify ? <ShareNotify token={notify.token} boatName={notify.boatName} /> : null}
+          {notify ? <ShareNotify {...notify} /> : null}
           {units ? <ShareUnitsMenu /> : null}
           <ThemeToggle />
         </div>

@@ -1,22 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, isApiError } from '../api/client.ts'
-import type { NotifyKind } from '../api/schema.gen.ts'
 import { Dialog } from '../components/Dialog.tsx'
 import { Icon } from '../components/Icon.tsx'
 import { t } from '../i18n/index.ts'
 import { currentSubscription, needsHomeScreen, permission, pushErrorText, pushSupported, subscribe, subscriptionJson } from '../notify/push.ts'
-import { KindChecks } from '../settings/NotificationsCard.tsx'
-
-/** All that visitors may hear of (owner's decisions). */
-const VISITOR_KINDS: NotifyKind[] = ['departed', 'boundFor', 'borderCrossed', 'arrived']
 
 /**
- * The bell in a live share page's top bar (release 0.14): visitors turn on notifications when the boat
- * leaves or arrives, on this device, until the trip or track is over. Each visitor decides; the owner has
+ * The bell in a live share page's top bar (release 0.14): visitors turn on notifications about the
+ * boat's passage, all of them or none (owner's decision 2027-01-01), on this device, until the trip or track is over. Each visitor decides; the owner has
  * no switch for it (owner's decision).
  */
-export function ShareNotify({ token, boatName }: { token: string; boatName: string }) {
+export function ShareNotify({ token, boatName, track = false }: { token: string; boatName: string; /** A single track: it has left already. */ track?: boolean }) {
   const client = useQueryClient()
   const [open, setOpen] = useState(false)
   const key = ['sharedPush', token]
@@ -24,30 +19,30 @@ export function ShareNotify({ token, boatName }: { token: string; boatName: stri
     queryKey: key,
     queryFn: async () => {
       const sub = await currentSubscription()
-      if (!sub) return null
+      if (!sub) return false
       try {
-        return (await api('getSharedPush', { params: { token }, query: { endpoint: sub.endpoint } })).events
+        await api('getSharedPush', { params: { token }, query: { endpoint: sub.endpoint } })
+        return true
       } catch (err) {
-        if (isApiError(err, 404)) return null
+        if (isApiError(err, 404)) return false
         throw err
       }
     },
     enabled: pushSupported(),
   })
   const save = useMutation({
-    mutationFn: async (events: NotifyKind[] | null) => {
-      if (events === null || events.length === 0) {
-        const sub = await currentSubscription()
-        if (sub) await api('deleteSharedPush', { params: { token }, query: { endpoint: sub.endpoint } })
-        return null
+    mutationFn: async (turnOn: boolean) => {
+      if (turnOn) {
+        await api('setSharedPush', { params: { token }, body: { subscription: subscriptionJson(await subscribe()) } })
+        return true
       }
-      const sub = await subscribe()
-      return (await api('setSharedPush', { params: { token }, body: { subscription: subscriptionJson(sub), events } })).events
+      const sub = await currentSubscription()
+      if (sub) await api('deleteSharedPush', { params: { token }, query: { endpoint: sub.endpoint } })
+      return false
     },
-    onSuccess: (events) => client.setQueryData(key, events),
+    onSuccess: (now) => client.setQueryData(key, now),
   })
-  const events = device.data ?? null
-  const on = events !== null
+  const on = device.data ?? false
   const close = () => setOpen(false)
 
   return (
@@ -68,7 +63,7 @@ export function ShareNotify({ token, boatName }: { token: string; boatName: stri
           actions={
             on ? (
               <>
-                <button type="button" className="button-quiet" disabled={save.isPending} onClick={() => save.mutate(null)}>
+                <button type="button" className="button-quiet" disabled={save.isPending} onClick={() => save.mutate(false)}>
                   {t('notify.turnOff')}
                 </button>
                 <button type="button" className="button-primary" onClick={close}>
@@ -85,7 +80,7 @@ export function ShareNotify({ token, boatName }: { token: string; boatName: stri
                     type="button"
                     className="button-primary"
                     disabled={save.isPending || permission() === 'denied'}
-                    onClick={() => save.mutate(VISITOR_KINDS)}
+                    onClick={() => save.mutate(true)}
                   >
                     {t('notify.turnOn')}
                   </button>
@@ -94,20 +89,11 @@ export function ShareNotify({ token, boatName }: { token: string; boatName: stri
             )
           }
         >
-          <p>{t('notify.shareText', { boat: boatName })}</p>
+          <p>{t(track ? 'notify.shareTextTrack' : 'notify.shareText', { boat: boatName })}</p>
           {!pushSupported() ? (
             <p>{needsHomeScreen() ? t('notify.homeScreen') : t('notify.unsupported')}</p>
           ) : permission() === 'denied' ? (
             <p className="notify-warning">{t('notify.denied')}</p>
-          ) : null}
-          {on ? (
-            <KindChecks
-              kinds={VISITOR_KINDS}
-              chosen={events}
-              disabled={save.isPending}
-              legend={t('notify.which')}
-              onChange={(kind, checked) => save.mutate(VISITOR_KINDS.filter((k) => (k === kind ? checked : events.includes(k))))}
-            />
           ) : null}
           {save.isError || device.isError ? (
             <p className="form-error" role="alert">
