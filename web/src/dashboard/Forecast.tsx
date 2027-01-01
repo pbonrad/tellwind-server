@@ -83,6 +83,17 @@ const degrees = (k: number | null) => {
   return k === null ? value : `${value}°`
 }
 
+/** An hour's value with its unit small beside it, so "3.4 mm" leaves room to the next column (owner's wish). */
+function HourValue({ quantity, si, digits }: { quantity: Quantity; si: number | null; digits?: number }) {
+  const { value, unit } = measure(quantity, si, digits)
+  return (
+    <span className="forecast-value">
+      {value}
+      {si !== null ? <span className="forecast-unit"> {unit}</span> : null}
+    </span>
+  )
+}
+
 /** "12–17 kn", or "12 kn" when both round to the same. */
 function range(quantity: Quantity, low: number | null, high: number | null, digits: number): string {
   const a = measure(quantity, low, digits)
@@ -196,7 +207,7 @@ export function Forecast({
       case 'temperature':
         return (
           <>
-            <WeatherIcon icon={s.icon} conditionId={s.conditionId} size={28} label={s.description ?? s.condition ?? undefined} />
+            <WeatherIcon icon={s.icon} conditionId={s.conditionId} size={38} label={s.description ?? s.condition ?? undefined} />
             <span className="forecast-under-icon">{s.precipitation !== null && s.precipitation >= RAIN_SHOWN ? <RainChance chance={s.precipitation} /> : null}</span>
             <span className="forecast-value">{degrees(s.temperature)}</span>
           </>
@@ -207,7 +218,7 @@ export function Forecast({
             <span className="forecast-tank" aria-hidden="true">
               <span style={{ height: rainHeight(rainOf(s), rainTop) }} />
             </span>
-            <span className="forecast-value">{format('rainAmount', rainOf(s) ?? (s.precipitation !== null ? 0 : null))}</span>
+            <HourValue quantity="rainAmount" si={rainOf(s) ?? (s.precipitation !== null ? 0 : null)} />
             {s.precipitation !== null ? <RainChance chance={s.precipitation} /> : null}
           </>
         )
@@ -215,7 +226,7 @@ export function Forecast({
         return (
           <>
             <From from={s.windDirection} />
-            <span className="forecast-value">{format('windSpeed', s.windSpeed, 0)}</span>
+            <HourValue quantity="windSpeed" si={s.windSpeed} digits={0} />
             <span className="forecast-small muted">
               {s.windGust !== null ? (
                 <>
@@ -230,7 +241,7 @@ export function Forecast({
         return (
           <>
             <From from={s.waveDirection} />
-            <span className="forecast-value">{format('waveHeight', s.waveHeight)}</span>
+            <HourValue quantity="waveHeight" si={s.waveHeight} />
             <span className="forecast-small muted">{s.wavePeriod !== null ? format('period', s.wavePeriod) : null}</span>
           </>
         )

@@ -1922,7 +1922,7 @@ html.map-full body {
   justify-items: center;
   align-content: start;
   gap: 2px;
-  height: 7rem; /* the same for every topic (owner's wish): nothing below moves when switching */
+  height: 7.5rem; /* the same for every topic (owner's wish): nothing below moves when switching */
   padding: var(--space-1) 0;
   border-top: 3px solid transparent; /* room for the warning's bar, so marked and plain steps line up */
   font-size: 0.85rem;
@@ -1946,6 +1946,12 @@ html.map-full body {
 .forecast-value {
   font-size: 0.95rem;
   font-weight: 650;
+}
+/* mm, kn and m alike: small beside the number */
+.forecast-unit {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
 }
 .forecast-small {
   font-size: 0.75rem;
