@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { distances } from '../src/geo/line.ts'
 import { longRoute, type Progress } from '../src/routing/long.ts'
-import type { SuggestedRoute, Suggestion } from '../src/routing/suggest.ts'
+import type { SuggestedRoute } from '../src/routing/route.ts'
+import type { Suggestion } from '../src/routing/suggest.ts'
 
 /** A long passage put together from its parts, with searches made up: each a straight line. */
 type Place = [number, number]

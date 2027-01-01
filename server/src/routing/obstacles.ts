@@ -17,9 +17,27 @@ import { Fairways, type WideLeg } from './fairways.ts'
 import { closed as shut } from './grid.ts'
 import { Lanes } from './lanes.ts'
 import type { Router } from './router.ts'
-import { ACROSS_ROW, AHEAD_M, BESIDE_CHANNEL_M, BESIDE_WALL, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, IN_ROW, MARK_ROW, MARK_SIDE, MIDDLE, MOST_AREA_TILES, type OVER_BAR, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
+import { Reasons } from './reasons.ts'
+import { AHEAD_M, BESIDE_CHANNEL_M, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, MARK_ROW, MARK_SIDE, MIDDLE, MOST_AREA_TILES, type OVER_BAR, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
 import { insideShoals } from './shoals.ts'
 import type { Behind } from './sides.ts'
+
+/** What the lines found so far do that a later one better does not (steps.ts), on top of what the map shows. */
+export interface Avoid {
+  /** Traffic separation schemes to go round. */
+  schemes: readonly number[]
+  /** Neighbours in rows of marks that are dear to cross: the line found without would weave through them. */
+  woven: readonly [Lateral, Lateral][]
+  /** Rows to go round, though crossed only once. */
+  round: readonly [Lateral, Lateral][]
+  /** Single marks not to pass behind (sides.ts). */
+  behind: readonly Behind[]
+  /** Cells right outside of a mapped fairway a line better does not leave (`Fairways.leftBy`). */
+  edges: readonly number[]
+  /** What bars cost outside of the marks (null: nothing). */
+  overBar: (typeof OVER_BAR)[number] | null
+}
+const NOTHING: Avoid = { schemes: [], woven: [], round: [], behind: [], edges: [], overBar: null }
 
 interface Rock {
   /** In cells. */
@@ -60,12 +78,10 @@ export class Obstacles {
   readonly #junctions = new Map<string, Lateral>()
   /** Every tile read, for the channels: their marks may lie in several. */
   readonly read: Tile[] = []
-  /** Neighbours in rows of marks that are dear to cross: the line found without would weave through them. */
-  woven: [Lateral, Lateral][] = []
-  /** Rows to go round, though crossed only once. */
-  round: [Lateral, Lateral][] = []
-  /** Single marks not to pass behind (sides.ts). */
-  behind: Behind[] = []
+  /** What a later line is to keep off; replaced, never changed. */
+  avoid: Avoid = NOTHING
+  /** Why each cell is dearer or cheaper. */
+  readonly #reasons: Reasons
   /** The recommended tracks on the map. */
   tracks: [[number, number], [number, number]][] = []
   /** Replaced, never changed, once the tiles show others. */
@@ -83,11 +99,8 @@ export class Obstacles {
   /** Buoys for pleasure craft beside a fairway, kept as clear of as piles, and passed on the fairway's side. */
   readonly sport = new Map<string, ReturnType<typeof sportBuoysIn>[number]>()
   #rowsKnown: SportRows | null = null
-  /** Cells right outside of a mapped fairway a line better does not leave (`Fairways.leftBy`). */
-  edges: number[] = []
-  /** The bars before inlets, and what they cost outside of the marks (null: nothing). */
+  /** The bars before inlets. */
   readonly bars: Bars
-  overBar: (typeof OVER_BAR)[number] | null = null
   /** The cells inside the marks around a shoal. */
   readonly #shoals: Set<number>
 
@@ -98,6 +111,7 @@ export class Obstacles {
     this.#asked = asked
     this.#canals = canals
     this.#shoals = insideShoals(router.grid, marks)
+    this.#reasons = new Reasons(router.cells)
     this.fairways = new Fairways(router, opts.draft, inFairways)
     this.bars = new Bars(router.grid, opts.draft, this.fairways)
     this.#allFairways = fairways !== null
@@ -128,15 +142,16 @@ export class Obstacles {
 
   /** Everything known on the grid: closed as far as `radius` (m) round rocks, dearer beside marks; and what the canals cost with it. */
   block(radius: number, ends: [number, number], costs: Costs): void {
-    const { grid, blocked, slow, marked, channel } = this.#router
+    const { grid, blocked, marked, channel } = this.#router
     const { width, height, cellM } = grid
+    const reasons = this.#reasons
     blocked.fill(0)
     for (const i of this.#land) blocked[i] = 1
-    slow.fill(0)
-    for (const i of this.limited) if (!this.#passable.has(i) || !(marked[i] || channel[i] || this.fairways.maps(i))) slow[i] = 1
+    reasons.clear()
+    for (const i of this.limited) if (!this.#passable.has(i) || !(marked[i] || channel[i] || this.fairways.maps(i))) reasons.add(i, 'restricted')
     const around = this.#around()
     for (const i of this.closed) {
-      if (this.through || around.has(i)) slow[i] = 1
+      if (this.through || around.has(i)) reasons.add(i, 'restricted')
       else blocked[i] = 1
     }
     const reach = radius / cellM + 0.5
@@ -153,6 +168,10 @@ export class Obstacles {
     const ahead = this.#cellsAhead()
     const open = (cell: number) => ahead.has(cell)
     this.#avoidMarks(open)
+    for (const cell of this.#router.walls.cells) if (!marked[cell] && !this.fairways.maps(cell)) reasons.add(cell, 'besideWall')
+    if (this.avoid.overBar) for (const { cell, on } of this.bars.outside()) if (!marked[cell]) reasons.add(cell, on ? 'bar' : 'nearBar')
+    this.fairways.note(reasons)
+    reasons.settle(this.#router.slow, this.avoid.overBar)
     for (const { safe, place } of radius ? this.cardinals.values() : []) {
       const at = grid.positionOf(place[0], place[1])
       const r = wide / cellM
@@ -168,7 +187,7 @@ export class Obstacles {
         }
       }
     }
-    this.#router.schemes?.block(blocked)
+    this.#router.schemes?.block(blocked, this.avoid.schemes)
     for (const i of ends) if (i < blocked.length) blocked[i] = 0
     this.price(costs)
   }
@@ -262,19 +281,20 @@ export class Obstacles {
     return found
   }
 
-  /** Inside the marks around a shoal, and in the quarter on a cardinal mark's dangerous side, out to `CARDINAL_SIDE_M` or land, it is `slow`; where another mark is nearer, that one counts. Close to any mark a little on every side. */
+  /** Inside the marks around a shoal, and in the quarter on a cardinal mark's dangerous side, out to `CARDINAL_SIDE_M` or land, it is dearer; where another mark is nearer, that one counts. Close to any mark a little on every side. */
   #avoidMarks(open: (cell: number) => boolean): void {
-    const { grid, slow, marked } = this.#router
+    const { grid, marked } = this.#router
+    const reasons = this.#reasons
     const { width, height, cellM } = grid
     const large = STRUCTURE_M / cellM
     for (const s of this.#structures.values()) {
       for (let y = Math.max(0, Math.floor(s.y - large)); y <= Math.min(height - 1, s.y + large); y++) {
         for (let x = Math.max(0, Math.floor(s.x - large)); x <= Math.min(width - 1, s.x + large); x++) {
-          if (!marked[y * width + x] && Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < large) slow[y * width + x] = 1
+          if (!marked[y * width + x] && Math.hypot(x + 0.5 - s.x, y + 0.5 - s.y) < large) reasons.add(y * width + x, 'structure')
         }
       }
     }
-    for (const cell of this.#shoals) if (!marked[cell] && !open(cell)) slow[cell] = 1
+    for (const cell of this.#shoals) if (!marked[cell] && !open(cell)) reasons.add(cell, 'shoal')
     const far = CARDINAL_SIDE_M / cellM
     const marks = [...this.cardinals.values()].map(({ safe, place }) => ({ safe, ...grid.positionOf(place[0], place[1]) }))
     // y grows to the south
@@ -288,11 +308,11 @@ export class Obstacles {
         for (let x = Math.max(0, Math.floor(m.x - room)); x <= Math.min(width - 1, m.x + room); x++) {
           const cell = y * width + x
           const off = Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y)
-          if (off < (this.fairways.guides(cell) ? Math.min(room, beside) : room) && !slow[cell] && !marked[cell] && !open(cell)) slow[cell] = 2
+          if (off < (this.fairways.guides(cell) ? Math.min(room, beside) : room) && !marked[cell] && !open(cell)) reasons.add(cell, 'closeToMark')
         }
       }
     }
-    for (const [[a, b], dear] of [...this.round.map((r) => [r, ACROSS_ROW] as const), ...this.woven.map((r) => [r, IN_ROW] as const)]) {
+    for (const [[a, b], why] of [...this.avoid.round.map((r) => [r, 'acrossRow'] as const), ...this.avoid.woven.map((r) => [r, 'inRow'] as const)]) {
       const [p, q] = [grid.positionOf(...a.place), grid.positionOf(...b.place)]
       const parts = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) * 3)
       let last: { x: number; y: number } | null = null
@@ -301,12 +321,12 @@ export class Obstacles {
         if (x < 0 || y < 0 || x >= width || y >= height) continue
         // without gaps: no step leads through between two of its cells that meet at a corner
         for (const cell of last && last.x !== x && last.y !== y ? [y * width + x, last.y * width + x] : [y * width + x]) {
-          if (dear === ACROSS_ROW || (slow[cell] !== ACROSS_ROW && slow[cell] !== 1 && !marked[cell] && !open(cell))) slow[cell] = dear
+          if (why === 'acrossRow' || (!marked[cell] && !open(cell))) reasons.add(cell, why)
         }
         last = { x, y }
       }
     }
-    for (const { mark, away, width: fairway } of this.behind) {
+    for (const { mark, away, width: fairway } of this.avoid.behind) {
       const at = grid.positionOf(...mark.place)
       let last: { x: number; y: number } | null = null
       for (let off = 0; off <= (fairway * MARK_SIDE.wider) / cellM; off += 0.3) {
@@ -314,11 +334,11 @@ export class Obstacles {
         const cell = y * width + x
         // up to land, or another channel beside
         if (x < 0 || y < 0 || x >= width || y >= height || this.#land.has(cell) || (off > 1.5 && marked[cell])) break
-        for (const c of last && last.x !== x && last.y !== y ? [cell, last.y * width + x] : [cell]) slow[c] = ACROSS_ROW
+        for (const c of last && last.x !== x && last.y !== y ? [cell, last.y * width + x] : [cell]) reasons.add(c, 'behindMark')
         last = { x, y }
       }
     }
-    for (const cell of this.edges) if (slow[cell] !== 1 && !marked[cell] && !open(cell)) slow[cell] = IN_ROW
+    for (const cell of this.avoid.edges) if (!marked[cell] && !open(cell)) reasons.add(cell, 'edge')
     for (const m of marks) {
       const others = marks.filter((o) => o !== m && Math.hypot(o.x - m.x, o.y - m.y) < 2 * far)
       for (let k = 0; k <= rays; k++) {
@@ -330,13 +350,10 @@ export class Obstacles {
           if (this.#land.has(cell)) break
           // what it warns of lies before the fairway beside it, not in it (off Helsinki, Den Helder)
           if (marked[cell] || this.fairways.guides(cell) || others.some((o) => Math.hypot(o.x - x, o.y - y) < off) || open(cell)) continue
-          slow[cell] = 1
+          reasons.add(cell, 'dangerSide')
         }
       }
     }
-    for (const cell of this.#router.walls.cells) if (!slow[cell] && !marked[cell] && !this.fairways.maps(cell)) slow[cell] = BESIDE_WALL
-    if (this.overBar) for (const { cell, on } of this.bars.outside()) if (!slow[cell] && !marked[cell]) slow[cell] = on ? this.overBar.on : this.overBar.near
-    this.fairways.price()
   }
 
   /** Neighbours in a row of marks of one colour (`MARK_ROW`): each is one of the two nearest to the other. Two that both have one of the other colour across are a channel's; a row goes on up to its first one (off Kornwerderzand, 2026-12-27: behind BO 1).
@@ -361,14 +378,14 @@ export class Obstacles {
     return pairs
   }
 
-  /** The rows of marks a line crosses out and back within `MARK_ROW.hop`, but for those known (`woven`). */
-  wovenBy(line: [number, number][]): [Lateral, Lateral][] {
+  /** The rows of marks a line crosses out and back within `MARK_ROW.hop`, but for those `known`. */
+  wovenBy(line: [number, number][], known: readonly [Lateral, Lateral][] = []): [Lateral, Lateral][] {
     const { pairs, crossings, whole } = this.#crossings(line)
     const hops = (row: Lateral) => {
       const there = (crossings.get(row) ?? []).sort((x, y) => x - y)
       return there.some((x, k) => k > 0 && x - there[k - 1]! <= MARK_ROW.hop)
     }
-    return pairs.filter(([a, b]) => hops(whole(a)) && !this.woven.some(([c, d]) => c === a && d === b))
+    return pairs.filter(([a, b]) => hops(whole(a)) && !known.some(([c, d]) => c === a && d === b))
   }
 
   /** The rows of marks a line crosses, each whole. */

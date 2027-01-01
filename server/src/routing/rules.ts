@@ -51,8 +51,10 @@ export const MARKED_LESS = 0.15
 export const OPEN_LESS = 0.05
 /** The least any cell can cost. */
 export const LEAST_COST = 1 - MARKED_LESS
-/** On top by the router's `slow`: nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; right beside a breakwater; between two marks of a row the line wove through; in a wide fairway; behind a bank beside one; in a fairway in open water; across a row of marks to go round; over a bar, and near one (`OVER_BAR`). */
+/** On top by the router's `slow`, the price of the reason that counts in a cell (reasons.ts): nothing; a restricted area, the dangerous side of a cardinal mark, near wind turbines; close to a mark; right beside a breakwater; between two marks of a row the line wove through; in a wide fairway; behind a bank beside one; in a fairway in open water; across a row of marks to go round; over a bar, and near one (`OVER_BAR`). */
 export const SLOW_COST = [0, 5, 1.5, 1.5, 3, -MARKED_LESS, 1.5, -OPEN_LESS, 40, 12, 4]
+export const RESTRICTED = 1
+export const CLOSE_TO_MARK = 2
 /** A canal's line does not pay it, as dams along its banks are mapped as groynes (the Ringvaart at the Kagerplassen). */
 export const BESIDE_WALL = 3
 export const IN_ROW = 4

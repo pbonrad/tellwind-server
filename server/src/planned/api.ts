@@ -18,7 +18,7 @@ import { breakwaterCounts, drawnOnTheWay, onTheWay, landLengths, tooLowCounts, W
 import type { SeamapTiles } from '../seamap/tiles.ts'
 import { LONGEST_LINE_M, tooLong } from '../geo/line.ts'
 import type { WaterwayRegisters } from '../registers/register.ts'
-import { closedOn, type Blocker } from '../routing/suggest.ts'
+import { closedOn, type Blocker } from '../routing/route.ts'
 import type { Suggester } from '../routing/suggester.ts'
 import type { Depths, DepthSamples } from '../seascape/along.ts'
 import { besideOf, depthsAtHighWater, drawnDepths, routeDepths, shallowParts } from '../seascape/routes.ts'

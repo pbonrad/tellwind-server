@@ -1,7 +1,8 @@
 import { distances, nearestOn, part } from '../geo/line.ts'
 import { seaAt, seaNear } from '../geo/seas.ts'
 import { ROUGH } from './rules.ts'
-import { together, type SuggestedRoute, type Suggestion } from './suggest.ts'
+import { together, type SuggestedRoute } from './route.ts'
+import type { Suggestion } from './suggest.ts'
 
 type Place = [number, number]
 

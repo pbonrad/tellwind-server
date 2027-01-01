@@ -6,7 +6,8 @@ import { areaAround, MAX_CELLS } from './grid.ts'
 import { longRoute, type Progress } from './long.ts'
 import type { Plan } from './rough.ts'
 import { ROUGH } from './rules.ts'
-import type { Blocker, Detour, SuggestedRoute, Suggestion } from './suggest.ts'
+import type { Blocker, Detour, SuggestedRoute } from './route.ts'
+import type { Suggestion } from './suggest.ts'
 
 /** What to look for: from, to ([lon, lat]), and the boat's draft, height above water and beam (m; null: not known) and planning speed (m/s). */
 export interface SuggestJob {

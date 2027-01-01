@@ -150,11 +150,11 @@ function endsOn(g: Overview, from: Place, to: Place): [number, number] | null {
 }
 
 /** A* in eight directions, then straight from one of its points to another wherever that costs no more: those directions lead far off the straight line on a long way. */
-function wayOn(g: Overview, draft: number, [start, end]: [number, number]): Place[] | null {
+function wayOn(g: Overview, draft: number, [start, end]: [number, number], closed: readonly number[] = []): Place[] | null {
   const { width, height, depth, metres, schemes } = g
   const n = width * height
   const blocked = new Uint8Array(n)
-  schemes?.block(blocked)
+  schemes?.block(blocked, closed)
   const shallow = (i: number) => depth[i]! < draft * 100
   const shore = distanceFrom(width, height, (i) => depth[i]! >= DRYING || shallow(i), 255)
   /** What a cell costs to cross (m); Infinity: closed. */
@@ -228,22 +228,21 @@ function wayOn(g: Overview, draft: number, [start, end]: [number, number]): Plac
   return line.reverse()
 }
 
-/** The rough way between two places, round each scheme it would cross where that is hardly longer (`SCHEME`), as `roundSchemes` in suggest.ts; null: none. */
+/** The rough way between two places, round each scheme it would cross where that is hardly longer (`SCHEME`), as `roundSchemes` in steps.ts; null: none. */
 export function roughWay(g: Overview, from: Place, to: Place, draft: number): Place[] | null {
   const ends = endsOn(g, from, to)
   let line = ends && wayOn(g, draft, ends)
   const { schemes } = g
   if (!line || !schemes) return line
   const tried = new Set<number>()
+  let closed: number[] = []
   for (;;) {
-    const next = schemes.crossedBy(line).find((s) => !tried.has(s))
+    const next: number | undefined = schemes.crossedBy(line).find((s) => !tried.has(s))
     if (next === undefined) return line
     tried.add(next)
-    schemes.closed.add(next)
-    const round = wayOn(g, draft, ends!)
+    const round = wayOn(g, draft, ends!, [...closed, next])
     const length = distances(line).at(-1)!
-    if (round && distances(round).at(-1)! - length <= Math.min(SCHEME.longer, SCHEME.share * length)) line = round
-    else schemes.closed.delete(next)
+    if (round && distances(round).at(-1)! - length <= Math.min(SCHEME.longer, SCHEME.share * length)) [line, closed] = [round, [...closed, next]]
   }
 }
 

@@ -2,7 +2,8 @@ import { closed, distanceFrom, DOUBTFUL } from './grid.ts'
 import { SPARE_M } from '../seascape/along.ts'
 import { legOver } from './draw.ts'
 import type { Router } from './router.ts'
-import { BEHIND_BANK, FAIRWAY_M, IN_FAIRWAY, LEFT, OPEN_FAIRWAY } from './rules.ts'
+import type { Reasons } from './reasons.ts'
+import { FAIRWAY_M, LEFT } from './rules.ts'
 
 /** From one gate of a wide fairway to the next (seamap/channels.ts). */
 export interface WideLeg {
@@ -281,14 +282,14 @@ export class Fairways {
     return x >= 0 && y >= 0 && x < width && y < height ? Math.floor(y) * width + Math.floor(x) : -1
   }
 
-  /** Dearer and cheaper cells in `slow`, where nothing else is said. */
-  price(): void {
-    const { slow, marked, grid } = this.#router
+  /** Notes which cells lie in a fairway, and which behind a bank beside one. */
+  note(reasons: Reasons): void {
+    const { marked, grid } = this.#router
     const enough = this.#draft + SPARE_M * 100
-    for (const [i, leg] of this.#inside) if (leg.along && !slow[i] && !marked[i] && grid.depth[i]! >= enough) slow[i] = IN_FAIRWAY
-    for (const i of this.#mapped) if (!slow[i] && !marked[i] && grid.depth[i]! >= enough) slow[i] = this.#near.has(i) ? IN_FAIRWAY : OPEN_FAIRWAY
+    for (const [i, leg] of this.#inside) if (leg.along && !marked[i] && grid.depth[i]! >= enough) reasons.add(i, 'inFairway')
+    for (const i of this.#mapped) if (!marked[i] && grid.depth[i]! >= enough) reasons.add(i, this.#near.has(i) ? 'inFairway' : 'openFairway')
     // a route that only crosses the fairway is no way beside it (IJsselmeer: south of the Vrouwezand)
-    for (const [i, leg] of this.#behind) if (leg.along && !slow[i] && !marked[i]) slow[i] = BEHIND_BANK
+    for (const [i, leg] of this.#behind) if (leg.along && !marked[i]) reasons.add(i, 'behindBank')
   }
 
   /** Learns from a line which fairways it goes along, or beside; true: something new, search again. */

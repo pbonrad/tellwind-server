@@ -13,7 +13,7 @@ const BESIDE = 3
 
 /**
  * Traffic separation schemes on the grid (0.38, owner, 2026-12-28), after rule 10 of the collision regulations: gone round where that is hardly longer
- * (suggest.ts, `roundSchemes`), else crossed at about a right angle to the traffic; never along a lane, and with room to spare beside them and at their ends, where ships turn.
+ * (steps.ts, `roundSchemes`), else crossed at about a right angle to the traffic; never along a lane, and with room to spare beside them and at their ends, where ships turn.
  * So water here costs by the course: `extra` is asked with it by the search and for every straight line. The rule is about the
  * boat's heading, the line is her way over ground: across a tide the two differ.
  */
@@ -30,8 +30,6 @@ export class Schemes {
   readonly #uy = [0]
   /** −1: the line is worked out from its end (suggest.ts), the boat goes the other way. */
   readonly #sign: 1 | -1
-  /** Schemes a route must go round. */
-  readonly closed = new Set<number>()
 
   /** null: there are none here. */
   static on(grid: Grid, mapped: MappedSchemes, back = false): Schemes | null {
@@ -218,9 +216,9 @@ export class Schemes {
     return cell >= 0 && this.#leg[cell]! > 0
   }
 
-  /** Closes those a route must go round. */
-  block(blocked: Uint8Array): void {
-    if (this.closed.size) for (let i = 0; i < blocked.length; i++) if (this.closed.has(this.#scheme[i]!)) blocked[i] = 1
+  /** Closes those a route must go round, by their numbers (`crossedBy`). */
+  block(blocked: Uint8Array, closed: readonly number[]): void {
+    if (closed.length) for (let i = 0; i < blocked.length; i++) if (closed.includes(this.#scheme[i]!)) blocked[i] = 1
   }
 
   /** The schemes a line leads through, one after the other. */

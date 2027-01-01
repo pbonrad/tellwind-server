@@ -1,6 +1,6 @@
 import { distances, nearestOn } from '../geo/line.ts'
 import type { Passed } from '../routing/canals.ts'
-import { closedOn, type SuggestedRoute } from '../routing/suggest.ts'
+import { closedOn, type SuggestedRoute } from '../routing/route.ts'
 import type { OnTheWayDto } from '../seamap/on-the-way.ts'
 import type { Stop } from './pace.ts'
 import { BRIDGE_S, LOCK_S, stopsOf } from './stops.ts'
