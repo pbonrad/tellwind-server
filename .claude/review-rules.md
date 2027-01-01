@@ -19,12 +19,21 @@ Read by each reviewer agent in `.claude/agents/` before it starts. The `/role-re
 - Use the built-in browser **only on the review server** (`http://127.0.0.1:3500`, from
   `npm run review:env`), never on the owner's real deployment or other people's sites (web search is
   fine where your role allows it). Open your own tab with `tabs_create` and close it at the end.
+- **The standard walk** (browser roles): when the prompt names a walk folder, its pictures and numbers are already made, with
+  simulator data, from the same build. Read `walk.md`, then the contact sheets (`sheets/`), then the single pictures of what
+  catches your eye or belongs to your role. Do not take those pictures again. Spend your browser time on what it
+  leaves out: dialogs, menus, hover and keyboard, flows from start to end, and anything you doubt. Its numbers come from a script:
+  check one in the app before it becomes a finding. In your report link its pictures where they are
+  (`../../review-screenshots/<date>-walk/….png`); your own folder holds only what you took yourself.
+- **Scope**: when the prompt lists the pages in scope, review the `full` ones, look once at the `glance` ones, and leave out the
+  rest. This goes before any "every page" in your role file. Say in the report which pages were out of scope.
 - **Browser fallback** (owner's decision, 2026-12-16): when the built-in browser tools are missing (an
   editor session has none) or fail, drive Chrome with Playwright instead; never stop a browser role for
   want of them. Write short scripts to `review-screenshots/<YYYY-MM-DD>-<role>/scripts/NN-what.mjs`
   that import `.claude/review-browser.mjs` by its absolute path (its header shows the use: `open` logged
   in or not, phone or any viewport, light or dark; `shot`; `ux` = the UX helper), and run them with
-  `REVIEW_DIR=review-screenshots/<YYYY-MM-DD>-<role> node <script>`. Clicks are real (`page.mouse.click`,
+  `REVIEW_DIR=review-screenshots/<YYYY-MM-DD>-<role> node <script>`. Wait with `settled(page)` after `goto` and every click, never with
+  `waitForTimeout`: it goes on as soon as the page and its maps are ready. Clicks are real (`page.mouse.click`,
   `locator.click()`), never `element.click()` in `evaluate`. Look at every screenshot you take with Read
   before you judge it, as you would in the browser. Say in the report's Coverage which way you used.
   Same limits: the review server only (the helper refuses anything else), simulator data only.

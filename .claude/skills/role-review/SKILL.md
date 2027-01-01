@@ -29,6 +29,10 @@ Examples: `/role-review security` · `/role-review sailor ux "release 0.15.1"` �
   starting. Say that each role is a separate agent run.
 - Focus: the quoted text, if any. A release (`release 0.15.1`, `since v0.15.0`) becomes
   "the changes in `git diff v0.15.0..HEAD` (or the tag before it) and the features they touch".
+- **Only what changed**: a focus on a release or a diff limits the browser roles to the pages it touches, and `all` or no
+  focus means every page. `node .claude/review-scope.mjs v0.15.0` lists them (from the imports, texts, styles and server folders):
+  `full` = the page itself changed, `glance` = only shared parts or the server behind it did, one look on the phone.
+  Read the list: move a page from `glance` to `full` when the diff says its look or its numbers change, and name it in the prompts.
 - Date: today, `YYYY-MM-DD`. Reports go to `reviews/<date>/` (gitignored); create the folder.
 
 ## 2. Review server (only if a selected role needs it)
@@ -43,6 +47,14 @@ Examples: `/role-review security` · `/role-review sailor ux "release 0.15.1"` �
    A second server beside the first needs `--port 3501`, `3502` … (each has a database of its own).
 4. It keeps the Demo Boat sailing until stopped; keep it running until the last browser role is done.
 
+5. **The standard walk** (when ux, sailor or visitor runs), once the server is `READY` and before those roles start:
+   `REVIEW_DIR=review-screenshots/<date>-walk node .claude/review-walk.mjs` in the background, with `--since <tag>` when the focus
+   is a release or a diff, or `--pages dash,route` for named pages. It takes the screenshots of every page in scope in all
+   sizes and themes and measures stability, wrapping and touch targets, and saves nothing on the server. For the sailor's two servers walk only
+   what differs: `REVIEW_URL=… --pages dash,share-live --tag home` (and `--tag offline`), one after the other, not at once.
+   Read `walk.md`: a page under "New pages this walk does not know yet" or a part that stopped is told to the roles, so they
+   look at it themselves. Code-only roles start without waiting for the walk.
+
 ## 3. Run the agents
 Prompt for each agent (Agent tool, `subagent_type` = the agent's name):
 
@@ -50,7 +62,8 @@ Prompt for each agent (Agent tool, `subagent_type` = the agent's name):
 > Read `.claude/review-rules.md` first. Write your report to `reviews/<date>/<agent name>.md`.
 > Screenshots: copy each one to `review-screenshots/<date>-<agent name>/` as the rules say, link them in the report.
 > [Browser roles:] Review server: <address>, login <user> / <password>. Share links: live <…>,
-> past <…>, expired <…>. Open your own tab and close it when done; reset the viewport to desktop.
+> past <…>, expired <…>. The standard walk is in `review-screenshots/<date>-walk/`: read its `walk.md` first.
+> Pages in scope: <full: …; glance: …, or "every page">. Open your own tab and close it when done; reset the viewport to desktop.
 > [Visitor:] Use only the share links; never log in.
 
 - Code-only roles (security, qa, maintainer) run **in parallel**, started first.
@@ -66,7 +79,7 @@ Prompt for each agent (Agent tool, `subagent_type` = the agent's name):
   (`ls`); open two or three to see they show what the report says. If the folder is empty or links are
   broken, send the agent back (SendMessage) to copy them before writing the summary.
 - UX: check its Coverage table has the "Stability" column done for the pages in focus (the measured
-  checks in `ux-designer.md`). If it had no browser or left them out, tell the owner at once and offer a
+  checks in `ux-designer.md`; the walk's numbers count). If it had no browser or left them out, tell the owner at once and offer a
   rerun: the summary does not count that run as having checked layout stability, wrapping or alignment.
 
 ## 4. Summary

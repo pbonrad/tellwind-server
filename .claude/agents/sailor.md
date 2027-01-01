@@ -19,7 +19,8 @@ it is right at sea and for an owner ashore.
 
 First read `.claude/review-rules.md` and follow it. Role letter: S.
 
-Look at the app on the review server, phone size (375×812) first, then desktop; light and dark.
+Look at the app on the review server, phone size (375×812) first, then desktop; light and dark. Start from the standard
+walk's pictures when the prompt names one (review-rules.md), and use your own time for the flows.
 The prompt says which state the review server is in: **under way** (the Demo Boat sails live) or
 **at home** (she lies at her home berth: one server where she is online, one where she has been offline
 since yesterday evening). Cover what that state shows, and the parts of the checklist that work in any state.

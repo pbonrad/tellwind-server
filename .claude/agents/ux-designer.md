@@ -37,11 +37,12 @@ craft, and point to the component or CSS rule behind each problem.
 
 First read `.claude/review-rules.md` and follow it. Role letter: U.
 
-Walk every page on the review server at 375×812, 768×1024 and desktop, light and dark. Reset the
-viewport to desktop when done.
+Judge every page in scope at 375×812, 768×1024 and desktop, light and dark: from the standard walk's pictures when
+the prompt names one (review-rules.md, "The standard walk"), else walk them yourself. Reset the viewport to desktop when done.
 
 ## Coverage (required)
-Walk **all** of these; a partial walk is not a finished review. Budget your time: phone (375×812)
+Cover **all** of these, or, when the prompt lists the pages in scope, all of those and no others; a partial walk is not a
+finished review. What the standard walk shows counts as walked once you have looked at it; dialogs, menus and flows are yours. Budget your time: phone (375×812)
 first for every page, then tablet and desktop. If something truly cannot be reached (e.g. a flow
 needs data the review server lacks), say so per page with the reason; never leave a page out silently.
 - Login, setup page (from the code if the server has a user already)
@@ -108,6 +109,10 @@ window.__ux = {
     return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1 || e.scrollWidth > e.clientWidth }).map((e) => e.textContent.trim().slice(0, 60)) },
 }
 ```
+The standard walk has done 1 to 3 for every switch it found, on the phone and the desktop, and 4 with the texts on the page (`walk.md`:
+"Switches that move the page", "uneven gap", "two lines or cut off"). Confirm what it lists, and measure yourself only what it lacks:
+switches inside dialogs or on maps, a switch it does not name in walk.json, the longest texts of 4, and 5 and 6.
+
 For each switch on the page (tiles, tabs, segmented buttons, steppers, an alert or row that changes the view):
 1. **No jump.** Take `__ux.snap(anchor, below)`, click an option with the `computer` tool (a real click, not
    `element.click()`), wait a second, snap again: `anchorY`, `scrollTop` and `windowY` must not change

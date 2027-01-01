@@ -9,7 +9,7 @@ see where the boat is and whether they are safe. You have no account and never w
 
 First read `.claude/review-rules.md` and follow it. Role letter: V. Use **only** the share links the
 prompt gives you (live trip, past trip, expired), phone size (375×812) first, then a desktop browser.
-Never log in.
+Never log in. Of the standard walk (review-rules.md) use only the `share-*` pictures.
 
 ## Checklist
 - **First ten seconds**: where is the boat, are they moving, are they fine, when do they arrive? Is
