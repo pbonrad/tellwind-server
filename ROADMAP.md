@@ -650,6 +650,15 @@ Decided and built 2026-12-31.
 
 Later, if a real route is annoyingly slow: the search in faster code, or fewer rounds.
 
+## Short stops and "Waiting" - Release 0.44.0 (tellwind-server) and 0.7.0 (signalk-tellwind)
+
+Decided and built 2027-01-01.
+
+- The plugin makes one record per minute while the boat is under way, and one per interval (5 minutes) while it lies still. Tracks follow tacks and harbour entrances more closely.
+- A short stop is not an arrival: the boat is moored after 5 minutes still. Near a lock or a bridge that has to open it is "Waiting" first, for up to 30 minutes.
+
+To check with the first sails in spring 2027: the distance (300 m) and the 30 minutes.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks and canals in 0.34.0, enough water by departure in 0.36.0. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
