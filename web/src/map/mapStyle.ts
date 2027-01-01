@@ -59,6 +59,9 @@ function label(id: string, sourceLayer: string, filter: ExpressionSpecification,
 const isPoint: ExpressionSpecification = ['match', ['geometry-type'], ['Point', 'MultiPoint'], true, false]
 const isLine: ExpressionSpecification = ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false]
 
+/** Where the water is on the aerial pictures: drawn unseen, for the current arrows (CurrentArrows.tsx). */
+export const SATELLITE_WATER = 'satellite-water'
+
 /** Esri's aerial pictures with names on top (a hybrid map); the seamarks are added like on Nautical. */
 export const SATELLITE_STYLE: StyleSpecification = {
   version: 8,
@@ -75,6 +78,7 @@ export const SATELLITE_STYLE: StyleSpecification = {
   },
   layers: [
     { id: 'satellite', type: 'raster', source: 'satellite' },
+    { id: SATELLITE_WATER, type: 'fill', source: 'openmaptiles', 'source-layer': 'water', paint: { 'fill-opacity': 0 } },
     label('road-name', 'transportation_name', ['match', ['get', 'class'], ['primary', 'secondary', 'tertiary', 'trunk'], true, false], 12, { minzoom: 13, line: true }),
     label('water-name-line', 'water_name', isLine, 13, { font: 'Noto Sans Italic', line: true }),
     label('water-name', 'water_name', isPoint, ['interpolate', ['linear'], ['zoom'], 0, 10, 8, 14], { font: 'Noto Sans Italic' }),

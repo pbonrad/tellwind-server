@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { reloadMapStyle, setMapStyle, useMapStyle } from '../src/map/mapPreference.ts'
-import { MAP_HOSTS, MAP_STYLE_KEYS, MAP_STYLES, SATELLITE_STYLE } from '../src/map/mapStyle.ts'
+import { MAP_HOSTS, MAP_STYLE_KEYS, MAP_STYLES, SATELLITE_STYLE, SATELLITE_WATER } from '../src/map/mapStyle.ts'
 
 afterEach(() => {
   localStorage.clear()
@@ -45,7 +45,8 @@ describe('map style', () => {
   it('the satellite map: Esri pictures under the names, every host it loads from allowed', () => {
     const sources = Object.values(SATELLITE_STYLE.sources)
     expect(SATELLITE_STYLE.layers[0]).toMatchObject({ type: 'raster', source: 'satellite' })
-    expect(SATELLITE_STYLE.layers.slice(1).every((l) => l.type === 'symbol')).toBe(true)
+    // the water only for the current arrows, not seen
+    expect(SATELLITE_STYLE.layers.slice(1).every((l) => l.type === 'symbol' || (l.id === SATELLITE_WATER && l.type === 'fill' && l.paint?.['fill-opacity'] === 0))).toBe(true)
     const urls = [SATELLITE_STYLE.glyphs, ...sources.flatMap((s) => ('tiles' in s && s.tiles) || ('url' in s && s.url ? [s.url] : []))]
     for (const url of urls) expect(MAP_HOSTS.some((h) => url?.startsWith(`${h}/`))).toBe(true)
     expect(JSON.stringify(sources)).toContain('Powered by Esri')

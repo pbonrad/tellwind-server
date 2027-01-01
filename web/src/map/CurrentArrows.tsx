@@ -43,10 +43,26 @@ export function areaOf(map: Pick<MapLibreMap, 'getZoom' | 'getBounds'>): Area | 
   return east > west && north > south ? { west, south, east, north, zoom } : null
 }
 
-/** Whether the map draws water there; true where its style doesn't tell (Sea chart, satellite). The model's shore is not the map's. */
-function onWater(map: MapLibreMap, p: { x: number; y: number }): boolean {
-  const fills = map.queryRenderedFeatures([p.x, p.y]).filter((f) => f.source === 'openmaptiles' && f.layer.type === 'fill')
-  return !fills.length || fills[0]!.sourceLayer === 'water'
+/** The model's shore is not the map's: this far around an arrow (m) there is no land, but never further than its own body (px). */
+const CLEAR_M = 100
+const BODY_PX = 12
+
+/**
+ * Whether an arrow there stands on water as the map draws it, body and all. Sea chart: no land of its own there; the others: water
+ * is the topmost fill (satellite: `SATELLITE_WATER`, not seen), and bare ground has none at all. So none on those until the
+ * water is drawn: asked again once it is (`idle`).
+ */
+export function onWater(map: Pick<MapLibreMap, 'queryRenderedFeatures' | 'getZoom' | 'getSource' | 'unproject'>, p: { x: number; y: number }): boolean {
+  const wet = (x: number, y: number) => {
+    const fills = map.queryRenderedFeatures([x, y]).filter((f) => f.layer.type === 'fill')
+    if (fills.some((f) => f.source === 'seamap' && f.sourceLayer === 'land')) return false
+    return !map.getSource('openmaptiles') || fills.find((f) => f.source === 'openmaptiles')?.sourceLayer === 'water'
+  }
+  if (!wet(p.x, p.y)) return false
+  const metresPerPx = (40_075_017 * Math.cos((map.unproject([p.x, p.y]).lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom())
+  const r = Math.min(BODY_PX, CLEAR_M / metresPerPx)
+  // closer than a pixel there is nothing to tell apart
+  return r < 1 || [0, 1, 2, 3, 4, 5, 6, 7].every((k) => wet(p.x + r * Math.cos((k * Math.PI) / 4), p.y + r * Math.sin((k * Math.PI) / 4)))
 }
 
 const ARROW = 'M0-19L11-5H5.5V19H-5.5V-5H-11Z'
@@ -220,10 +236,13 @@ export function CurrentArrows({ map, boatId, at = null, onLine, relayout, aside,
     relayout.current = soon
     const known = markers.current
     map.on('moveend', soon)
+    // land and water are known only once their tiles are drawn
+    map.on('idle', soon)
     return () => {
       clearTimeout(timer)
       relayout.current = () => {}
       map.off('moveend', soon)
+      map.off('idle', soon)
       for (const { marker } of known.values()) marker.remove()
       known.clear()
     }

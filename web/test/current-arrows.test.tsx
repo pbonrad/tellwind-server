@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../src/api/client.ts'
 import type { CurrentPlace } from '../src/api/schema.gen.ts'
 import { createQueryClient } from '../src/app/session.ts'
-import { areaOf, CurrentPanel, symbol } from '../src/map/CurrentArrows.tsx'
+import { areaOf, CurrentPanel, onWater, symbol } from '../src/map/CurrentArrows.tsx'
 import { alongDay, apartAt, arrowsThatFit, directionOf, flowAt, tideAt, tideOnly } from '../src/map/currentArrows.ts'
 import { keepAsking } from '../src/map/keepAsking.ts'
 import { midnight } from '../src/map/tideCurve.ts'
@@ -73,6 +73,26 @@ describe('which arrows are shown', () => {
     expect([...arrowsThatFit(all, size, 100, [], () => false, null, (p) => p.x < 300)]).not.toContain('c')
     // the one whose panel is open stays
     expect(fit('b')).toEqual(['b', 'c', 'out'])
+  })
+  it('on water as each map draws it, with room around it close up', () => {
+    type Fill = [source: string, sourceLayer: string]
+    /** A shore at x = 100, land to the left of it. */
+    const map = (land: Fill[], water: Fill[], zoom = 14, openmaptiles = true) =>
+      ({
+        getZoom: () => zoom,
+        getSource: () => (openmaptiles ? {} : undefined),
+        unproject: () => ({ lat: 55.5 }),
+        queryRenderedFeatures: ([x]: [number, number]) => (x < 100 ? land : water).map(([source, sourceLayer]) => ({ source, sourceLayer, layer: { type: 'fill' } })),
+      }) as unknown as Parameters<typeof onWater>[0]
+    const maps = (zoom: number) => [
+      map([['seamap', 'land'], ['seascape-vector', 'depare']], [['seascape-vector', 'depare'], ['seamap', 'seamark']], zoom, false),
+      map([['openmaptiles', 'landuse']], [['openmaptiles', 'water']], zoom),
+      // bare ground, and the satellite map
+      map([], [['openmaptiles', 'water']], zoom),
+    ]
+    for (const m of maps(14)) expect([90, 105, 120].map((x) => onWater(m, { x, y: 0 }))).toEqual([false, false, true])
+    // zoomed out 100 m are nothing
+    for (const m of maps(9)) expect([90, 105].map((x) => onWater(m, { x, y: 0 }))).toEqual([false, true])
   })
   it('further apart zoomed out than close up', () => {
     expect([8, 10, 10.5, 11, 15].map((zoom) => apartAt(zoom))).toEqual([125, 125, 112.5, 100, 100])
