@@ -5,7 +5,7 @@ import { setPassword } from '../src/auth/users.ts'
 import type { Pool } from '../src/db.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { NOTIFY_KINDS } from '../src/notify/events.ts'
-import { pruneVisitorSubscriptions, tagFor, vapidKeys, vapidSubject, WebPush } from '../src/notify/push.ts'
+import { pruneVisitorSubscriptions, tagFor, vapidKeys, vapidSubject, WebPush, saveVisitorSubscription } from '../src/notify/push.ts'
 import { createShare } from '../src/shares/shares.ts'
 import { createTrip } from '../src/trips/trips.ts'
 import { call, login, PASSWORD } from './helpers/api.ts'
@@ -337,6 +337,28 @@ describe('Web Push for visitors of a share link', () => {
     expect(sent).toEqual([])
     await push.send({ id: boatId, name: 'Blue Haven' }, event, { kind: 'passageOutlook', on: false })
     expect(sent).toEqual(['share: Now bound for Marstal', 'share: Now bound for Marstal'])
+  })
+
+  it('another country reaches the visitors of a shared track under way, not of one finished long ago', async () => {
+    for (const hoursAgo of [0, 5]) {
+      const { rows } = await pool.query<{ id: string }>(
+        `INSERT INTO tracks (boat_id, start_ts, end_ts, geom, point_count, distance_m, start_position, end_position, ended)
+         VALUES ($1, now() - make_interval(hours => $2 + 2), now() - make_interval(hours => $2), 'LINESTRING(10 54, 10 54.1)', 2, 11000, 'POINT(10 54)', 'POINT(10 54.1)', false)
+         RETURNING id::text`,
+        [boatId, hoursAgo],
+      )
+      const share = await createShare(pool, boatId, { trackId: rows[0]!.id }, null)
+      await saveVisitorSubscription(pool, { boatId, shareId: share.id, sub: browserSubscription(), origin: 'https://boat.example', events: ['borderCrossed'] })
+    }
+    const sent: string[] = []
+    class Spy extends WebPush {
+      override async deliver(rows: unknown[], payload: { url: string; title: string }) {
+        sent.push(`${payload.url.split('/')[1]}: ${payload.title} (${rows.length})`)
+        return []
+      }
+    }
+    await new Spy({ pool, log: quiet }).send({ id: boatId, name: 'Blue Haven' }, { kind: 'borderCrossed', from: 'DE', to: 'DK' })
+    expect(sent).toEqual(['share: Blue Haven is in Denmark 🇩🇰 (1)'])
   })
 
   it('two warnings or two batteries never replace each other; offline and online do', () => {

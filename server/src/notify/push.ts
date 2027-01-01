@@ -101,19 +101,19 @@ interface SubRow {
   origin: string
 }
 
-/** A visitor's notification is about a share: a trip shown now, or a shared track the boat just finished. */
+/** A visitor's notification is about a share: a trip shown now, or a shared track the boat is on or just finished. */
 const VISITOR_SHARES = `
   FROM push_subscriptions s JOIN share_links l ON l.id = s.share_link_id
   LEFT JOIN trips tr ON tr.id = l.trip_id
   LEFT JOIN tracks tk ON tk.id = l.track_id
  WHERE l.boat_id = $1 AND $2 = ANY (s.events) AND (l.expires_at IS NULL OR l.expires_at > $3)
    AND ((tr.id IS NOT NULL AND $3 BETWEEN tr.start_ts AND tr.end_ts)
-        OR ($2 IN ('arrived', 'boundFor') AND tk.id IS NOT NULL AND tk.end_ts >= $3::timestamptz - interval '30 minutes'))`
+        OR ($2 IN ('arrived', 'boundFor', 'borderCrossed') AND tk.id IS NOT NULL AND tk.end_ts >= $3::timestamptz - interval '30 minutes'))`
 
 /**
  * Web Push to the boat's owner and crew (each device with its chosen kinds; only while the user may still
  * see the boat and is not deactivated) and to visitors of its share links (`VISITOR_KINDS`, while
- * the trip is on; a shared track's visitors get its arrival and another destination). Subscriptions the push service reports gone
+ * the trip is on; a shared track's visitors get its arrival, another destination and another country). Subscriptions the push service reports gone
  * are deleted; those it could not reach are tried again (retry.ts).
  */
 export class WebPush implements Dispatcher {
