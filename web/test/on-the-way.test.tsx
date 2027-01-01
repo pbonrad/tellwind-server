@@ -270,6 +270,15 @@ describe('depths and rocks along a planned route (0.33)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('0.50 nm of this route lies in an area where entry is prohibited.')
   })
 
+  it("a harbour's pop-up links to Navily at its position, a lock's does not", () => {
+    const harbour = { id: '5', name: 'Bagenkop Havn', category: 'marina', end: 'start' as const, position: at(54.75, 10.67), distance: 0, osmId: 5, osmType: 'node' as const }
+    render(<WayDetails way={{ ...way(), harbours: [harbour] }} id="5" />)
+    expect(screen.getByRole('link', { name: 'Open in Navily' }).getAttribute('href')).toBe('https://www.navily.com/carte/place/54.750000/10.670000/16')
+    cleanup()
+    render(<WayDetails way={way()} id="2" />)
+    expect(screen.queryByRole('link', { name: 'Open in Navily' })).toBeNull()
+  })
+
   it('swimming areas and marine farms by their name, no word of permission (0.38)', () => {
     const farm = { id: '32', name: null, entry: 'limited' as const, categories: ['marine_farm'], distance: 4000, length: 926, position: at(53.1), line: [[5.3, 53], [5.31, 53]] }
     const data = { ...shoals([]), areas: [farm, { ...farm, id: '33', categories: ['swimming_area'], distance: 6000 }] }

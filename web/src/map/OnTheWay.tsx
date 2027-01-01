@@ -9,6 +9,7 @@ import { formatDay } from '../format/time.ts'
 import { t, tn } from '../i18n/index.ts'
 import { foundAt } from '../planned/closed.ts'
 import { countryName, Flag } from '../stats/flags.tsx'
+import { NavilyLink } from './NavilyLink.tsx'
 import { BORDER_ZOOM, type WayMarker, type WayMarkersOptions } from './WayMarkers.tsx'
 
 /**
@@ -342,7 +343,7 @@ export function WayDetails({ way, id, subject = 'route' }: { way: OnTheWayData; 
       {(item.kind === 'bridge' || item.kind === 'lock') && item.name !== item.mappedName ? (
         <p className="muted way-facts">{item.mappedName ? t('way.mappedAs', { name: item.mappedName }) : t('way.mappedUnnamed')}</p>
       ) : null}
-      {item.kind !== 'harbour' ? <p className="muted way-facts">{t(subject === 'ahead' ? 'way.toGo' : 'way.fromStart', { distance: formatDistance(item.distance) })}</p> : null}
+      {item.kind !== 'harbour' ? <p className="muted way-facts">{t(subject === 'ahead' ? 'way.toGo' : 'way.fromStart', { distance: formatDistance(item.distance) })}</p> : <NavilyLink {...item.position} />}
     </div>
   )
 }

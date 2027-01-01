@@ -1635,6 +1635,7 @@ export const en = {
   'way.vhf': 'VHF {channel}',
   'way.width': 'Width {width}',
   'way.phone': 'Phone {phone}',
+  'way.navily': 'Open in Navily',
   'way.openingAside': 'The span that opens is {distance} beside this line',
   'way.openLock': 'Lock, normally open',
   'way.unusedLock': 'Not worked for boats passing through',

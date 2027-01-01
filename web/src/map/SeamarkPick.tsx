@@ -2,6 +2,7 @@ import { Popup, type Map as MapLibreMap, type MapMouseEvent } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../i18n/index.ts'
+import { NavilyLink } from './NavilyLink.tsx'
 import { seamarksAt, showSeamark, type SeamarkEntry } from './seamarks.ts'
 
 /** How far from a seamark a click still counts, in pixels (twice that on touch screens). */
@@ -108,10 +109,11 @@ export function SeamarkPick({ map, skip }: { map: MapLibreMap; skip?: (x: number
     return () => window.removeEventListener('keydown', onKey, true)
   }, [opened])
 
-  return opened ? createPortal(<SeamarkDetails entries={opened.entries} />, node) : null
+  return opened ? createPortal(<SeamarkDetails entries={opened.entries} at={opened.at} />, node) : null
 }
 
-export function SeamarkDetails({ entries }: { entries: SeamarkEntry[] }) {
+/** `at`: where the pop-up is, [longitude, latitude]: the place of a harbour or anchorage mapped as an area. */
+export function SeamarkDetails({ entries, at }: { entries: SeamarkEntry[]; at: [number, number] }) {
   return (
     <div className="way-details seamark-details" role="group" aria-label={t('seamark.popup')}>
       {entries.map((e) => (
@@ -125,6 +127,7 @@ export function SeamarkDetails({ entries }: { entries: SeamarkEntry[] }) {
               {line}
             </p>
           ))}
+          {e.navily ? <NavilyLink longitude={(e.position ?? at)[0]} latitude={(e.position ?? at)[1]} /> : null}
         </section>
       ))}
     </div>

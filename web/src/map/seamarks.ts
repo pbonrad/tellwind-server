@@ -89,6 +89,9 @@ export const VISIBLE_AT_ZOOM = [
 
 export type SeamarkProps = Record<string, string | number | boolean | null | undefined>
 
+/** Where boats stay: their pop-ups link to Navily (owner, 2027-01-01). */
+const NAVILY_TYPES = new Set(['harbour', 'anchorage', 'anchor_berth'])
+
 export interface SeamarkEntry {
   /** One per OpenStreetMap object (it may be cut by tiles and drawn by several layers). */
   key: string
@@ -100,6 +103,8 @@ export interface SeamarkEntry {
   osm: { type: 'node' | 'way'; id: number } | null
   /** Where the pop-up points: the seamark itself (a point), else null (the click). */
   position: [number, number] | null
+  /** A harbour or anchorage: the pop-up links to Navily there. */
+  navily?: true
 }
 
 type Geometry = 'Point' | 'MultiPoint' | 'LineString' | 'MultiLineString' | 'Polygon' | 'MultiPolygon' | string
@@ -290,7 +295,7 @@ export function seamarkInfo(p: SeamarkProps, geometry: Geometry, position: [numb
   const id = Number(p.osm_id)
   const osm = Number.isSafeInteger(id) && id > 0 ? { type: geometry === 'Point' || geometry === 'MultiPoint' ? ('node' as const) : ('way' as const), id } : null
   // a badge (SeamarkBadges) is the same seamark as its bridge or lock: one entry
-  return { key: str(p.badge_key) ?? (osm ? `${type}:${osm.id}` : `${type}:${name ?? ''}:${position?.join(',') ?? ''}`), title: name ?? kind, kind: name ? kind : null, lines, osm, position }
+  return { key: str(p.badge_key) ?? (osm ? `${type}:${osm.id}` : `${type}:${name ?? ''}:${position?.join(',') ?? ''}`), title: name ?? kind, kind: name ? kind : null, lines, osm, position, ...(NAVILY_TYPES.has(type) ? { navily: true as const } : {}) }
 }
 
 /** The layers a click looks at: the Sea chart's own seamark layers, else Nautical's invisible ones. */

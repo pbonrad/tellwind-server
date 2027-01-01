@@ -18,6 +18,7 @@ import { WeatherNowCard } from '../dashboard/MooringPanel.tsx'
 import { format, formatPosition } from '../format/units.ts'
 import { t } from '../i18n/index.ts'
 import { bearingBetween, distanceBetween } from './geometry.ts'
+import { NavilyLink } from './NavilyLink.tsx'
 
 type Point = { latitude: number; longitude: number }
 
@@ -244,18 +245,17 @@ export function PointSummary({
           ) : null}
         </>
       )}
-      {/* one line: the owner's quiet home harbour link on the left (until one is set), the whole weather on the right */}
-      {setHome || w ? (
-        <div className="pick-foot">
-          {setHome ? <HomeAction boatId={boatId} point={point} /> : null}
-          {w ? (
-            <button type="button" className="pick-more" onClick={onMore}>
-              {t('pick.more')}
-              <Icon name="chevron" size={13} />
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      {/* one line: the owner's quiet home harbour link on the left (until one is set), Navily, the whole weather on the right */}
+      <div className="pick-foot">
+        {setHome ? <HomeAction boatId={boatId} point={point} /> : null}
+        <NavilyLink {...point} short />
+        {w ? (
+          <button type="button" className="pick-more" onClick={onMore}>
+            {t('pick.more')}
+            <Icon name="chevron" size={13} />
+          </button>
+        ) : null}
+      </div>
     </section>
   )
 }

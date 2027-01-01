@@ -168,6 +168,26 @@ describe('seamark pop-ups on the map', () => {
     expect(fake.shown()).toBe('-1')
   })
 
+  it('a harbour links to Navily where it lies, not on share pages', () => {
+    const fake = fakeMap(14, [{ properties: { osm_id: 5, type: 'harbour', category: 'marina', name: 'Compagnieshaven' }, geometry: point }])
+    render(<SeamarkPick map={fake.map as never} />)
+    act(() => fake.click())
+    const [lng, lat] = point.coordinates as [number, number]
+    expect(screen.getByRole('link', { name: 'Open in Navily' }).getAttribute('href')).toBe(`https://www.navily.com/carte/place/${lat.toFixed(6)}/${lng.toFixed(6)}/16`)
+    cleanup()
+    window.history.replaceState(null, '', '/share/abc')
+    render(<SeamarkPick map={fake.map as never} />)
+    act(() => fake.click())
+    expect(screen.getByRole('group', { name: 'Seamark' }).textContent).toContain('Compagnieshaven')
+    expect(screen.queryByRole('link')).toBeNull()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('an anchorage links to Navily too, a buoy does not', () => {
+    expect(seamarkInfo({ osm_id: 6, type: 'anchorage' }, 'Polygon').navily).toBe(true)
+    expect(seamarkInfo(CARDINAL, 'Point').navily).toBeUndefined()
+  })
+
   it('nothing when zoomed out, on moorings or fairways only, or where the map takes the click itself', () => {
     const out = fakeMap(8.9, [{ properties: CARDINAL, geometry: point }])
     expect(seamarksAt(out.map as never, 300, 200, 8)).toEqual([])

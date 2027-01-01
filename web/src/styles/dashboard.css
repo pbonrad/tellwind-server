@@ -626,6 +626,20 @@ html.map-full body {
   text-decoration: underline;
 }
 
+.navily-link {
+  flex: none;
+  color: var(--primary);
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+.pick-foot .navily-link {
+  font-size: inherit;
+}
+.navily-link:hover,
+.navily-link:focus-visible {
+  text-decoration: underline;
+}
+
 /* current arrows on the map: in the map's own colours, their panel is the tide gauges' */
 .map-current {
   width: 48px;

@@ -173,6 +173,7 @@ describe('weather at a picked point', () => {
     expect(requests[0]!.searchParams.get('lat')).toBe('54.5')
     expect(requests[0]!.searchParams.get('lon')).toBe('10.9')
 
+    expect(within(popup).getByRole('link', { name: 'Open in Navily' }).getAttribute('href')).toBe('https://www.navily.com/carte/place/54.500000/10.900000/16')
     await user.click(within(popup).getByRole('button', { name: 'Forecast' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/feels like /i)).toBeTruthy()

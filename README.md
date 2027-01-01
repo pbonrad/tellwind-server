@@ -268,6 +268,8 @@ All boat data is stored only on your server. Tellwind asks these outside service
 - **An AI assistant**, only if you [connect one](https://github.com/pbonrad/tellwind-server#ask-an-ai-about-the-boat): your server sends nothing by itself; the assistant asks it, and what it
   reads (status, tracks with places and descriptions, no coordinates) goes to its provider.
 
+*Navily* in the map's pop-ups is a plain link: only when you tap it does your browser open navily.com, with the position of that harbour, anchorage or point in the address.
+
 Nothing else is contacted, and the app has no tracking or analytics.
 
 ## Installation
@@ -887,6 +889,7 @@ Good to know:
   details come from OpenStreetMap through Open Waters Seamap (also under *Nautical*, whose symbols
   are OpenSeaMap's from the same data, so now and then a symbol may have none), as the *On the
   way* tab says: not for navigation.
+- **Navily:** the pop-ups of harbours and anchorages have *Open in Navily*, and that of a point picked on the map *Navily*: Navily's map there, in a new tab. Not on share pages.
 - **Destination:** always an end of one of your routes, in either direction. *Set destination*
   under "Under way" on the dashboard (or *Set next destination* while moored, for when you
   leave) offers the routes that pass within 5 nm of the boat; type to narrow them down. A route's
