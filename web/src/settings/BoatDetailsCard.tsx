@@ -6,6 +6,7 @@ import { errorText } from '../pages/misc.tsx'
 import { boatLengthInput, boatLengthUnit, formatBoatLength, parseBoatLength } from '../format/units.ts'
 import { i18n, t } from '../i18n/index.ts'
 import { formatLastSeen } from '../format/time.ts'
+import { isMoving } from '../dashboard/values.ts'
 import { isApiError } from '../api/client.ts'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { useSetHome, useUpdateBoatDetails } from './queries.ts'
@@ -134,7 +135,7 @@ function HomeHarbourField({ boat, value, onChange }: { boat: BoatWithStatus; val
   const inputId = useId()
   const hintId = useId()
   const locked = boat.home !== null && boat.details.homePort !== null
-  const underWay = boat.status.state === 'sailing' || boat.status.state === 'motoring'
+  const underWay = isMoving(boat.status.state)
   // offline: the last position the boat sent (the dashboard's), after a word that it is an old one
   const offline = boat.status.state === 'offline' && boat.status.lastSeenAt !== null
   const failure = set.isError ? (isApiError(set.error, 409) ? t('home.noPosition') : t('settings.saveFailed', { message: errorText(set.error) })) : null

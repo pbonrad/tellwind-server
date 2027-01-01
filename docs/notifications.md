@@ -100,7 +100,9 @@ Afterwards it stays quiet for 30 minutes, for rivers that run along a border.
 
 **Says** where the boat is now, when it got there, how far it sailed and how long that took.
 
-**Comes** when the boat lies still again or someone marks it as moored, also if it goes offline right on arrival.
+**Comes** when the boat has been still for 5 minutes or someone marks it as moored, also if it goes offline right on arrival. Near a
+lock or a bridge that has to open it may only be waiting: there it comes 30 minutes after the boat stopped, unless that is its home
+harbour or the end of the route it follows.
 
 ## The boat goes offline
 

@@ -3884,16 +3884,17 @@ components:
       properties:
         state:
           type: string
-          enum: [sailing, motoring, moored, offline]
+          enum: [sailing, motoring, waiting, moored, offline]
           description: |
-            offline = no upload for one upload interval plus another (at least 5 min; phones and boats
+            offline = no upload for one upload interval plus another (at least 10 min in all; phones and boats
             without records 30 min); under way when the newest snapshot is moving: motoring when
             engine detection is on and the newest snapshot has its battery above the threshold, else
-            sailing; otherwise moored.
+            sailing; otherwise moored. A Signal K boat that stops is moored after 5 min; near a lock or an opening
+            bridge it is waiting first, until 30 min after it stopped.
         online: { type: boolean, description: 'Whether the boat uploads: `state` is not offline.' }
         activity:
           type: [string, 'null']
-          enum: [sailing, motoring, moored, underway, null]
+          enum: [sailing, motoring, waiting, moored, underway, null]
           description: |
             What the boat does, also while offline (release 0.17): online the same as `state`; offline
             `moored` when the newest positioned snapshot is still, `underway` when it is moving (sailing or
@@ -5847,7 +5848,7 @@ components:
       additionalProperties: false
       properties:
         boat: { type: string }
-        state: { type: string, enum: [sailing, motoring, moored, offline] }
+        state: { type: string, enum: [sailing, motoring, waiting, moored, offline] }
         home: { type: boolean, description: The boat lies in its home harbour. }
         title: { type: string, description: 'E.g. "Moored in Kiel", "Sailing to Laboe", "Offline".' }
         last: { type: [string, 'null'], description: 'Offline only: what the boat did when last heard of.' }

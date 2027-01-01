@@ -221,6 +221,7 @@ export const en = {
 
   'status.sailing': 'Sailing',
   'status.motoring': 'Motoring',
+  'status.waiting': 'Waiting',
   'status.moored': 'Moored',
   'status.underway': 'Under way',
   'status.online': 'Online',

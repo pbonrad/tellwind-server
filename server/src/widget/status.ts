@@ -141,7 +141,7 @@ export async function widgetStatus(pool: Pool, boatId: string, opts: WidgetStatu
     boat: boat.rows[0]?.name ?? 'Boat',
     state: status.state,
     home: mooring?.home ?? false,
-    title: status.online ? doing(status.state === 'motoring' ? 'Motoring' : 'Sailing') : 'Offline',
+    title: !status.online ? 'Offline' : status.state === 'waiting' ? 'Waiting' : doing(status.state === 'motoring' ? 'Motoring' : 'Sailing'),
     last: !status.online && status.moving !== null ? doing('Under way') : null,
     asOf: ((status.online ? status.lastRecordAt : null) ?? status.lastSeenAt)?.toISOString() ?? null,
     warnings,

@@ -90,8 +90,8 @@ async function whereabouts(pool: Pool, boatId: string, now = new Date()): Promis
   const track = status.moving ? await getCurrentTrack(pool, boatId, now) : null
   return {
     boat: { ...at(latest.position), ts: new Date(latest.position.ts) },
-    // offline under way the track counts as finished after a while: it is still the one the boat is on
-    track: track && track.end.ts === latest.position.ts ? { start: at(track.start.position), sailed: track.distance } : null,
+    // offline under way the track counts as finished after a while: it is still the one the boat is on; so is one still open, at a stop
+    track: track && (track.end.ts === latest.position.ts || !track.ended) ? { start: at(track.start.position), sailed: track.distance } : null,
   }
 }
 
@@ -315,7 +315,7 @@ const SPEED_WINDOW = 60 * 60 // s
 
 /** Average speed (m/s) of the last hour under way, without the time at locks and bridges (`places`); with less than 10 minutes of it the track's average. */
 async function speedUnderWay(pool: Pool, boatId: string, until: Date, track: TrackDto | null, places: LatLon[]): Promise<number | null> {
-  if (!track || Date.parse(track.end.ts) < until.getTime()) return null // moving, but no track yet
+  if (!track || (track.ended && Date.parse(track.end.ts) < until.getTime())) return null // moving, but no track yet
   const from = new Date(Math.max(until.getTime() - SPEED_WINDOW * 1000, Date.parse(track.start.ts)))
   const { rows } = await pool.query<{ seconds: number; sog: number; lat: number | null; lon: number | null; lat0: number | null; lon0: number | null }>(
     `SELECT * FROM (

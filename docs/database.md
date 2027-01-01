@@ -30,6 +30,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   in `storeBatch` and `runImport` (same transaction) over the new range plus the 5 fixes before it.
 - `tracks.start_place_edited` / `end_place_edited`: user-set names; geocoding skips them.
 - `boats.moored_from` / `moored_position` / `moored_set_at` / `moored_track_id` (migration 0021): the "moored" mark, see `tracks/moored.ts`.
+- `boats.stop_from` / `stop_waits` (migration 0081): whether the boat may be waiting for a lock or bridge at the stop that began after the fix at `stop_from`, see `tracks/stop.ts`.
 - `tracks.description` (migration 0020; owner's decision: one free text per track for now, a timed log may
   come later next to it): `PATCH …/tracks/{id}` `{description}` (owner and crew, trimmed, ≤ 10,000); kept by
   rebuilds (`writeTrack` never touches it; a stale track hands its text to the track now covering its time,

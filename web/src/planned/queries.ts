@@ -6,6 +6,7 @@ import { dashboardKey } from '../live/useLiveDashboard.ts'
 import type { CourseStart, Destination, DestinationInput, DrawnRoute, OnTheWay, PlannedRoute, PlannedRouteUpdate, RouteLineUpdate, RouteSuggestion, WayCorrection } from '../api/schema.gen.ts'
 import type { PickedFile } from '../imports/queries.ts'
 import { useBoats } from '../app/boats.ts'
+import { isMoving } from '../dashboard/values.ts'
 import { t } from '../i18n/index.ts'
 
 const keys = {
@@ -400,7 +401,7 @@ export function useDeleteRoute(boatId: string) {
 export function useDestinationSentence(boatId: string, short = false): (place: string) => string {
   const boats = useBoats()
   const state = boats.data?.find((b) => b.id === boatId)?.status.state
-  const underway = state === 'sailing' || state === 'motoring'
+  const underway = isMoving(state)
   if (short) return (place) => t(underway ? 'destination.isShort' : 'destination.isNextShort', { place })
   return (place) => t(underway ? 'destination.is' : 'destination.isNext', { place })
 }

@@ -647,6 +647,8 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - Out by the buoyed channel past the bar (owner, 2026-12-31, on a suggestion from Vlieland across the Gronden van Stortemelk: "not sure if this shortcut is a great idea"): up to 5 nm longer for it, then past its last buoys, up to 1 nm more
   ("it is correct to stay on the safe side"; the skipper is free to take a short cut, but it is not recommended).
   Vlieland to the German Bight 5.3 nm longer, Ameland to the north 2.8; none of the 57 known routes changed.
+- Records of one minute under way, five moored (owner, 2027-01-01; the plugin's part follows in 0.7.0): on by default, also after an update. First the server: a boat has arrived after 5 minutes still, no longer with its first still record.
+  Near a lock or opening bridge it is "Waiting", without the place's name (owner: simpler, and the name is not always known), up to 30 minutes: longer would delay "arrived" in every harbour beside a bridge.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

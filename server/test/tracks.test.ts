@@ -345,9 +345,10 @@ describe('boat status', () => {
 })
 
 describe('offline by the boat\'s rhythm', () => {
-  it('offlineAfter: one interval plus max(interval, 5 min); without one the fixed 30 min', () => {
+  it('offlineAfter: one interval plus max(interval, 5 min), at least 10 min; without one the fixed 30 min', () => {
     expect(offlineAfter(300)).toBe(10 * 60_000)
-    expect(offlineAfter(60)).toBe(6 * 60_000)
+    expect(offlineAfter(60)).toBe(10 * 60_000)
+    expect(offlineAfter(600)).toBe(20 * 60_000)
     expect(offlineAfter(3600)).toBe(2 * HOUR)
     expect(offlineAfter(null)).toBe(OFFLINE_AFTER)
     expect(offlineAfter(0)).toBe(OFFLINE_AFTER)

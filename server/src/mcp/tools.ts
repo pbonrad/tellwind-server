@@ -136,7 +136,7 @@ export function boatServer(boatId: string, deps: ToolDeps): McpServer {
     {
       title: 'Boat status',
       description:
-        'What the boat is doing now: moored, sailing, motoring or offline, and where (place name); wind and weather there, the wind of the next 24 hours, warnings, the battery; under way also the destination, the distance to go and the time of arrival. `asOf` is when the boat was last heard of.',
+        'What the boat is doing now: moored, sailing, motoring, waiting (for a lock or bridge) or offline, and where (place name); wind and weather there, the wind of the next 24 hours, warnings, the battery; under way also the destination, the distance to go and the time of arrival. `asOf` is when the boat was last heard of.',
       inputSchema: NO_ARGUMENTS,
       annotations: READ_ONLY,
     },

@@ -2,15 +2,16 @@ import type { Pool } from '../db.ts'
 import { movingFlags, type TrackPoint } from './detect.ts'
 import { homeOf, mooredMarkOf } from './rebuild.ts'
 import { offlineAfter, type TrackParams } from './params.ts'
+import { recentStop } from './stop.ts'
 
-export type BoatState = 'sailing' | 'motoring' | 'moored' | 'offline'
+export type BoatState = 'sailing' | 'motoring' | 'waiting' | 'moored' | 'offline'
 
 /**
  * What the boat does, also while offline (release 0.17: the dashboard's pill, next to a separate online /
  * offline label): under way while offline, since sailing or motoring can't be told from old data; null
  * without any position while offline.
  */
-export type BoatActivity = 'sailing' | 'motoring' | 'moored' | 'underway'
+export type BoatActivity = 'sailing' | 'motoring' | 'waiting' | 'moored' | 'underway'
 
 export interface BoatStatus {
   state: BoatState
@@ -23,7 +24,8 @@ export interface BoatStatus {
   lastRecordAt: Date | null
   /**
    * Whether the newest positioned snapshot is moving (null: no position), also while offline: an
-   * offline boat that stopped is moored (mooring mode), one that went silent under way is not.
+   * offline boat that stopped is moored (mooring mode), one that went silent under way is not. Online, a boat
+   * that has only just stopped, or waits for a lock or bridge, still counts as moving (stop.ts).
    */
   moving: boolean | null
 }
@@ -33,7 +35,8 @@ export interface BoatStatus {
  * `interval_seconds` of the newest 3 uploaded records, which skips the plugin's short first record; phones:
  * none, so the fixed OFFLINE_AFTER); otherwise under way when the newest positioned
  * snapshot is moving (same rule as track detection), else moored (also without any position). Under way is motoring when the
- * boat has engine detection and the newest snapshot has its battery above the threshold, else sailing.
+ * boat has engine detection and the newest snapshot has its battery above the threshold, else sailing. A boat that has just
+ * stopped goes on for a while: as it was, then waiting where a lock or an opening bridge is near (stop.ts).
  */
 export async function getBoatStatus(pool: Pool, boatId: string, params: TrackParams, now = new Date()): Promise<BoatStatus> {
   const seen = await pool.query<{ last_seen: Date | null; last_record: Date | null; interval: number | null }>(
@@ -62,9 +65,13 @@ export async function getBoatStatus(pool: Pool, boatId: string, params: TrackPar
     const activity = moving === null ? null : moving ? 'underway' : 'moored'
     return { state: 'offline', online: false, activity, lastSeenAt, lastRecordAt, moving }
   }
-  if (!moving) return { state: 'moored', online: true, activity: 'moored', lastSeenAt, lastRecordAt, moving }
+  if (!moving) {
+    const stop = moving === null ? null : await recentStop(pool, boatId, params, now)
+    if (stop?.settled && stop.waits) return { state: 'waiting', online: true, activity: 'waiting', lastSeenAt, lastRecordAt, moving: true }
+    if (!stop || stop.settled) return { state: 'moored', online: true, activity: 'moored', lastSeenAt, lastRecordAt, moving }
+  }
   const state = (await engineRunning(pool, boatId)) ? 'motoring' : 'sailing'
-  return { state, online: true, activity: state, lastSeenAt, lastRecordAt, moving }
+  return { state, online: true, activity: state, lastSeenAt, lastRecordAt, moving: true }
 }
 
 /** Whether the newest snapshot shows the engine running (false without engine detection or a value). */

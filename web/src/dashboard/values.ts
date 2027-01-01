@@ -1,6 +1,9 @@
-import type { Latest, Place, Position, TrackEnd } from '../api/schema.gen.ts'
+import type { Latest, Place, Position, Status, TrackEnd } from '../api/schema.gen.ts'
 import { formatPosition } from '../format/units.ts'
 import { t, type MessageKey } from '../i18n/index.ts'
+
+/** On a passage, a wait at a lock or bridge included. */
+export const isMoving = (state: Status['state'] | undefined): boolean => state === 'sailing' || state === 'motoring' || state === 'waiting'
 
 /** Signal K paths the dashboard shows (raw SI values, as uploaded by the plugin). */
 export const PATHS = {

@@ -60,6 +60,9 @@
 .status-motoring {
   --status: var(--motoring-text);
 }
+.status-waiting {
+  --status: var(--sailing);
+}
 .status-moored {
   --status: var(--moored);
 }

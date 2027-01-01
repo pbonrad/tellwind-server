@@ -19,7 +19,7 @@ trips, look back with statistics, and export them as a readable logbook.
 
 ## What it does
 
-- **Live dashboard:** where the boat is, whether it is sailing, motoring, moored or offline, the track so
+- **Live dashboard:** where the boat is, whether it is sailing, motoring, waiting, moored or offline, the track so
   far, a wind instrument, speed, depth, heel, batteries, and the weather and forecast at the
   boat's position, with waves, current and tide. It updates on its own as the boat sends data. While the boat lies
   still it switches to mooring mode: where the boat lies, since when, and the weather there.
@@ -164,7 +164,7 @@ trips, look back with statistics, and export them as a readable logbook.
  Boat                                         Your server
 ┌───────────────────────────┐  HTTPS, gzip   ┌─────────────────┐   ┌──────────────────────┐
 │ Signal K + Tellwind Logger│ ─────────────► │ reverse proxy   │──►│ tellwind-server      │
-│ record every 5 min,       │                │ (Traefik, Caddy,│   │ PostgreSQL + PostGIS │
+│ record every 1–5 min,     │                │ (Traefik, Caddy,│   │ PostgreSQL + PostGIS │
 │ queued while offline      │                │  nginx …)       │   │ + the web app        │
 └───────────────────────────┘                └─────────────────┘   └──────────────────────┘
 ```
@@ -172,7 +172,7 @@ trips, look back with statistics, and export them as a readable logbook.
 On board, the Signal K plugin **Tellwind Logger**
 ([`signalk-tellwind`](https://github.com/pbonrad/signalk-tellwind)) reads the boat's data every
 second: position, speed, heading, depth, wind, heel and batteries. It sums them up into one record
-per interval, 5 minutes by default, with averages, lows and highs, so gusts are kept. It queues
+per interval, 5 minutes by default and one minute under way, with averages, lows and highs, so gusts are kept. It queues
 the records on board and uploads them whenever the boat has a connection. This server stores
 them, builds the tracks and serves the web app.
 
@@ -514,7 +514,7 @@ Good to know:
 
 ## Using Tellwind
 
-- **Dashboard:** what the boat does (*Sailing*, *Motoring*, *Moored*, or *Under way* while it is
+- **Dashboard:** what the boat does (*Sailing*, *Motoring*, *Waiting* at a lock or bridge, *Moored*, or *Under way* while it is
   offline and was moving), whether it is *Online* or *Offline* and when it was last seen, and a map with the current or last track and the boat pointing where it heads.
   - **Map:** it shows the whole track first. Zooming keeps the boat in the centre (*Follow boat*),
     dragging lets you look around, and *Show all* brings the whole track back.
@@ -1044,11 +1044,16 @@ You can correct what the automatic detection produced:
 Small glitches of a few hundred metres look like real movement and are not detected.
 
 The boat's status is **offline** when the next upload is overdue. The plugin sends one record per interval,
-also while moored, so a Signal K boat is offline after one interval plus another interval (at least 5 minutes):
+also while moored, so a Signal K boat is offline after one interval plus another interval (at least 10 minutes in all):
 10 minutes at the default 5-minute interval, 2 hours at 60 minutes. Phones have no fixed rhythm: they are
 offline after 30 minutes without a position. Otherwise it is
 **sailing** when the latest snapshot is moving, and **moored** when it isn't. An offline boat
 whose latest snapshot wasn't moving is shown in mooring mode.
+
+A short stop is not an arrival: with Signal K, the boat is moored once it has been still for 5 minutes. Within 300 m of a lock, or
+of a bridge that has to open for it, it is **waiting** first, and moored 30 minutes after it stopped. In its home harbour and at
+the end of the route it follows it never waits. In another harbour beside a lock or bridge, "arrived" can therefore come up to 30
+minutes late; the time it gives is right. Locks and bridges come from the sea chart's data: with `SEAMAP_ENABLED=false` no boat waits.
 
 The start of a track is reverse-geocoded right away; the end is looked up once the track has
 ended. Results are cached, so a track costs at most two OpenWeatherMap calls. Without an
@@ -1366,7 +1371,7 @@ shows each one with its text:
 | **Enters another country** | Under way, the boat's position belongs to another country than before (*Blue Haven is in Germany*): on land, rivers and canals the country it lies in, at sea the country whose waters it lies in (international waters in between are no country). Then quiet for 30 minutes, for a river along a border. Off until chosen, also for the server channels. |
 | **Passage outlook** | Owner and crew, with a destination set: right after leaving (or when the destination is set under way), the level, the main alerts and how long it takes. Opens the dashboard's *Passage* tab on *Ahead*. Off until chosen, also for the server channels. |
 | **Forecast on the way gets worse** | Owner and crew, under way to a destination: the level for the rest of the way rises above the highest one told on this passage, there is a new alert (strong wind or gusts, sea, thunderstorms, wind against tide, short chop, poor visibility, arrival after dark), or wind or gusts are at least 8 kn stronger than last told. Each alert once per passage; nothing when it eases. Looked at every 30 minutes, from the boat's position at its own speed, not while it is offline. Opens *Ahead* too. Off until chosen, also for the server channels. For planning, not for navigation. |
-| **Arrives** | The boat lies still again, also when it went offline right on arrival. It names where. |
+| **Arrives** | The boat has been still for 5 minutes (near a lock or opening bridge up to 30), also when it went offline right on arrival. It names where. |
 | **Offline / back online** | Offline when the next upload is overdue (see [How tracks are made](#how-tracks-are-made)): it says where the boat lies and how its batteries were (at most two); "back online" only after an "offline" was sent. |
 | **Low battery** | A battery's state of charge falls below 30 % (once, again after it was above 35 %). A battery that reports only its voltage (e.g. the starter, or a boat without a battery monitor): below 11.9 V, again after it was above 12.4 V (24 V systems: 23.8 / 24.8 V). |
 | **Weather warning** | The forecast for the next 12 hours at the boat's position has gusts from a threshold (default 25 kn) or thunderstorms. Once per episode, and again when the gusts are forecast at least 8 kn stronger than last told; the dashboard shows the warning too, with its hours. Whoever has *Forecast on the way gets worse* turned on doesn't get it while that passage is watched; one that still stands on arrival, or when the boat goes offline, comes then. |
@@ -1543,7 +1548,7 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
 - **Login:** `POST /api/v1/session` sets an HttpOnly session cookie that lasts 30 days and is
   renewed while in use. Every other endpoint needs it, apart from the first-run setup
   (`/api/v1/setup`), the public share pages and invite links (`/api/v1/invites/{token}`).
-- **Dashboard:** `GET /api/v1/boats/{id}/dashboard` returns the status (sailing / motoring / moored /
+- **Dashboard:** `GET /api/v1/boats/{id}/dashboard` returns the status (sailing / motoring / waiting / moored /
   offline), the newest snapshot, the latest weather, and the current or last track with its weather
   and its stretches under engine; `mooring` while the boat lies still. `GET …/weather/now` is the
   weather and forecast at the boat's position (not stored); `GET …/weather/at?lat&lon` the same at
@@ -1553,8 +1558,7 @@ The web app's API is described in [`contract/api.yaml`](contract/api.yaml) (Open
 - **Live updates:** `GET /api/v1/boats/{id}/events` is a Server-Sent Events stream that pushes
   each dashboard section when it changes. That covers a new position and values after an
   upload, a growing track, new weather, and the boat going offline. Updates are as frequent as
-  the plugin uploads: every 5 minutes by default. Set the plugin's interval to 1 minute for a
-  livelier dashboard.
+  the plugin uploads: every minute under way (plugin 0.7.0 and newer), every 5 minutes moored by default.
 - **Tracks:** a list per time range (simplified routes for mini maps), months with tracks
   grouped in the browser's time zone, a search by place (`…/tracks/search?q=`), track detail (full route plus the weather observed
   during the track) and every snapshot of a track for the replay (`…/tracks/{id}/records`).

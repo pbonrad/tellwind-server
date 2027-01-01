@@ -43,7 +43,7 @@ async function load() {
 }
 
 const { status: S, problem } = await load()
-const underWay = S?.state === "sailing" || S?.state === "motoring"
+const underWay = ["sailing", "motoring", "waiting"].includes(S?.state)
 const forecast = (S?.forecast ?? []).filter((f) => new Date(f.ts) > now)
 const peak = S?.peak && new Date(S.peak.ts) > now ? S.peak : null
 const warning = S?.warnings.find((w) => !w.at || new Date(w.at) > now) ?? null

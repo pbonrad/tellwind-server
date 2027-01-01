@@ -20,6 +20,7 @@ import { geocodePending, type Geocoder } from './tracks/geocode.ts'
 import { fillTrackLevels } from './tracks/levels.ts'
 import { DEFAULT_TRACK_PARAMS, type TrackParams } from './tracks/params.ts'
 import { withTrackLock } from './tracks/lock.ts'
+import { checkStops } from './tracks/waiting.ts'
 import { rebuildTracks, type RebuildResult } from './tracks/rebuild.ts'
 import { DEFAULT_HISTORY_PARAMS, fillWeatherHistory, type HistoryParams, type HistoryResult } from './weather/history.ts'
 import { fillMarineHistory, type MarineResult } from './weather/marine.ts'
@@ -199,6 +200,8 @@ export class BackgroundWorker {
 
   async runOnce(now: Date = new Date()): Promise<RunResult> {
     const rebuilt = await this.#rebuildPendingTracks(now)
+    // before everything that asks whether the boat has arrived
+    await checkStops(this.#pool, { params: this.#trackParams, seamap: this.#seamap, now, log: this.#log, signal: this.#stop.signal })
     const arrived = await clearArrived(this.#pool, this.#trackParams, now)
     await dropOldRequests(this.#pool, now)
     if (arrived.length) this.#log.info({ boats: arrived }, 'destination reached')

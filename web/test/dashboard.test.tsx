@@ -605,6 +605,13 @@ describe('dashboard', () => {
     expect(rows[2]).toHaveTextContent('2.5 A charging')
   })
 
+  it('waiting at a lock or bridge: the status says so, and the track is still the current one', async () => {
+    const d = dashboard()
+    renderDashboard({ ...d, status: { ...d.status, state: 'waiting', activity: 'waiting' }, track: { ...d.track!, ended: false } })
+    expect(await screen.findByText('Waiting')).toHaveClass('status-waiting')
+    expect(screen.getByRole('region', { name: 'Current track' })).toBeInTheDocument()
+  })
+
   it('motoring: the status says so, and the battery that shows the engine says it runs', async () => {
     const d = dashboard()
     const values = (starter: number) => ({ ...d.latest!.values, 'electrical.batteries.starter.voltage': lin(starter) })

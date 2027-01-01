@@ -813,12 +813,13 @@ export type Place = null | {
 
 export type Status = {
   /**
-   * offline = no upload for one upload interval plus another (at least 5 min; phones and boats
+   * offline = no upload for one upload interval plus another (at least 10 min in all; phones and boats
    * without records 30 min); under way when the newest snapshot is moving: motoring when
    * engine detection is on and the newest snapshot has its battery above the threshold, else
-   * sailing; otherwise moored.
+   * sailing; otherwise moored. A Signal K boat that stops is moored after 5 min; near a lock or an opening
+   * bridge it is waiting first, until 30 min after it stopped.
    */
-  state: "sailing" | "motoring" | "moored" | "offline"
+  state: "sailing" | "motoring" | "waiting" | "moored" | "offline"
   /** Whether the boat uploads: `state` is not offline. */
   online: boolean
   /**
@@ -826,7 +827,7 @@ export type Status = {
    * `moored` when the newest positioned snapshot is still, `underway` when it is moving (sailing or
    * motoring can't be told from old data), null without any position.
    */
-  activity: "sailing" | "motoring" | "moored" | "underway" | null
+  activity: "sailing" | "motoring" | "waiting" | "moored" | "underway" | null
   /** Last upload received. */
   lastSeenAt: string | null
   /** Newest snapshot. */
@@ -2330,7 +2331,7 @@ export type Dashboard = {
 
 export type WidgetStatus = {
   boat: string
-  state: "sailing" | "motoring" | "moored" | "offline"
+  state: "sailing" | "motoring" | "waiting" | "moored" | "offline"
   /** The boat lies in its home harbour. */
   home: boolean
   /** E.g. "Moored in Kiel", "Sailing to Laboe", "Offline". */

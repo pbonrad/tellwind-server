@@ -32,7 +32,7 @@ import { EngineSplit } from '../tracks/EngineSplit.tsx'
 import { PinIcon } from '../components/PinIcon.tsx'
 import { FlaggedName } from '../stats/flags.tsx'
 import { TideCredit, WeatherCredit } from '../components/WeatherCredit.tsx'
-import { batteries, batteryName, depthOf, firstValue, PATHS, value } from './values.ts'
+import { batteries, batteryName, depthOf, firstValue, isMoving, PATHS, value } from './values.ts'
 import { WindDial } from './WindDial.tsx'
 import { MarkMoored, MooringPanel, WeatherNowCard } from './MooringPanel.tsx'
 import { WindArrow } from '../components/WindArrow.tsx'
@@ -485,6 +485,7 @@ function UnderwayPassage({
 const ACTIVITY_LABEL: Record<NonNullable<Status['activity']>, MessageKey> = {
   sailing: 'status.sailing',
   motoring: 'status.motoring',
+  waiting: 'status.waiting',
   moored: 'status.moored',
   underway: 'status.underway',
 }
@@ -666,7 +667,7 @@ function timeAhead(d: Dashboard['destination'], now: Date): ((distance: number) 
   return (distance) => (closed && distance > closed.along ? null : formatEtaAbout(new Date(from + (distance / speed) * 1000 + waiting(distance)), now))
 }
 
-const isUnderway = (track: Track, state: Status['state']) => !track.ended && (state === 'sailing' || state === 'motoring')
+const isUnderway = (track: Track, state: Status['state']) => !track.ended && isMoving(state)
 
 /** The current (or last) track in a line: the label links to its page, how long and how far; below it the destination. */
 function TrackLine({ boatId, track, state, children }: { boatId: string; track: Track; state: Status['state']; children: ReactNode }) {
