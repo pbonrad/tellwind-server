@@ -130,13 +130,13 @@ GitHub rulesets on main: "no force push or deletion" (no bypass; never rewrite p
   those names (or update the plugin's `package.json`). CONTEXT.md is the owner's private notes: never commit it.
 
 ## The contract (source of truth: `contract/ingest.yaml`)
-Contract 2.4.0 (plugin 0.6.0; 2.4 adds `PUT /api/v1/boat/tracks` and `tracks` in the plan: positions Signal K recorded, sent only when the owner looks for them, see `import/signalk.ts`; 2.3 adds `/api/v1/boat/plan` (long poll), `/boat/routes/{id}` and `/boat/course`: routes, destination and course with the boat's Signal K, see `planned/signalk.ts` and `planned/course.ts`; 2.1 only documents `belowKeel` and that true wind may be calculated by the plugin; 2.2 adds `PUT /api/v1/vessel`, the vessel's MMSI, call sign and dimensions from Signal K, see `boats/details.ts`, and documents the plugin's short first record ≈ 15 s after a start, uploaded at once (ts on a whole second, not a boundary; `intervalSeconds` = time covered). `POST /api/v1/ingest`, `Authorization: Bearer <apiKey>`, optional
+Contract 2.4.1 (plugin 0.7.0; 2.4.1 in words only: one record per minute under way, `intervalSeconds` may change from record to record; 2.4 adds `PUT /api/v1/boat/tracks` and `tracks` in the plan: positions Signal K recorded, sent only when the owner looks for them, see `import/signalk.ts`; 2.3 adds `/api/v1/boat/plan` (long poll), `/boat/routes/{id}` and `/boat/course`: routes, destination and course with the boat's Signal K, see `planned/signalk.ts` and `planned/course.ts`; 2.1 only documents `belowKeel` and that true wind may be calculated by the plugin; 2.2 adds `PUT /api/v1/vessel`, the vessel's MMSI, call sign and dimensions from Signal K, see `boats/details.ts`, and documents the plugin's short first record ≈ 15 s after a start, uploaded at once (ts on a whole second, not a boundary; `intervalSeconds` = time covered). `POST /api/v1/ingest`, `Authorization: Bearer <apiKey>`, optional
 `Content-Encoding: gzip` (accept gzip and identity). Body
 `{ schemaVersion: 2, boatId, sentAt, records: [{ ts, intervalSeconds, samples, values }] }`.
 **Only schemaVersion 2**: 1 (withdrawn, plugin 0.1.0) and anything else → 422 `unsupported schemaVersion N`.
 - `boatId` = Signal K self id (`urn:mrn:signalk:uuid:…` / `urn:mrn:imo:mmsi:…`), opaque. The API key identifies
   the boat; a boat without Signal K id stores the first upload's (owner's decision), later a different one = 403.
-- A record summarises `(ts − intervalSeconds, ts]` (plugin default 300 s); `samples` = seconds sampled.
+- A record summarises `(ts − intervalSeconds, ts]` (plugin default 300 s, 60 s under way since 0.7.0); `samples` = seconds sampled.
 - `values` keyed by Signal K path, raw SI units: linear `{avg, min, max, n}` (speeds, depths, roll,
   pitch, batteries), angles `{mean, spread, n}` (headings, COG, AWA/TWA −π…π, TWD; circular mean,
   spread 0..1), `navigation.position` = latest fix at the boundary `{latitude, longitude}`, `null` = no
