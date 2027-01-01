@@ -649,6 +649,7 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
   Vlieland to the German Bight 5.3 nm longer, Ameland to the north 2.8; none of the 57 known routes changed.
 - Records of one minute under way, five moored (owner, 2027-01-01; the plugin's part follows in 0.7.0): on by default, also after an update. First the server: a boat has arrived after 5 minutes still, no longer with its first still record.
   Near a lock or opening bridge it is "Waiting", without the place's name (owner: simpler, and the name is not always known), up to 30 minutes: longer would delay "arrived" in every harbour beside a bridge.
+- A new route from where one ends (owner, 2027-01-01): an arrow among the buttons on a route's page; the end is the one of the direction looked at. Cancel goes back to that route.
 
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding

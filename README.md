@@ -633,7 +633,8 @@ Good to know:
   (at most 100 routes at a time; place names you corrected are not taken along). On the dashboard the destination's name opens its route. See
   also [Send routes from Navionics](#send-routes-from-navionics-ipad-iphone).
 - **Creating a route:** *Create* on the Routes page, or the pencil among the buttons on a route's page to change
-  its line. With suggested routes switched on (`ROUTING_ENABLED`) you first choose *Manual* or *Automatic*: automatic
+  its line. The arrow beside it starts a new route where this one ends, for the next leg (with the direction turned
+  round, where it starts). With suggested routes switched on (`ROUTING_ENABLED`) you first choose *Manual* or *Automatic*: automatic
   takes a start and an end and suggests the way between them ([Suggested routes](#suggested-routes)). Tap the map to add points, drag a point to move it, drag or tap the dot between two points
   to add one there, tap a point to select it and delete it with the bin beside it. With a keyboard, Tab
   leads to a list of the points: Enter selects one, the arrow keys move it, Delete removes it. The map opens as the Sea chart, for its

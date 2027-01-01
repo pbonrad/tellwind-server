@@ -81,6 +81,9 @@ export function RoutePage() {
   if (showError(query) || !route) return <ErrorMessage error={query.error} onRetry={() => void query.refetch()} />
   const base = `/boats/${encodeURIComponent(boat.id)}/routes`
   const shown = tab === 'weather' && !editor
+  // where the passage looked at ends: turned round, that is the route's start
+  const destination = passage.reverse ? route.start : route.end
+  const onward = t('route.onward', { place: shortEndName(destination) })
   const saveEnd = (which: 'startPlace' | 'endPlace') => (place: PlaceInput | null) => update.mutateAsync({ [which]: place })
   // the depths at the departure, as the water card has them
   const showWater = (id: string) => {
@@ -195,6 +198,9 @@ export function RoutePage() {
           <div className="route-more-actions">
             <DestinationMenu boatId={boat.id} routeId={route.id} />
             <AddToTrip boatId={boat.id} route={route} />
+            <Link className="button-secondary button-icon route-export" to={`${base}/new?from=${encodeURIComponent(route.id)}${passage.reverse ? '&reverse=1' : ''}`} aria-label={onward} title={onward}>
+              <Icon name="onward" size={18} />
+            </Link>
             <button type="button" className="button-secondary button-icon route-export" onClick={() => setParams({ edit: '1' })} aria-label={t('route.edit')} title={t('route.edit')}>
               <Icon name="pencil" size={18} />
             </button>

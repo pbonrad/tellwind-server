@@ -405,6 +405,42 @@ describe('the destination among a route\'s buttons', () => {
   })
 })
 
+describe('a new route from where one ends (owner, 2027-01-01)', () => {
+  const points = () => map.props!.edit!.points
+  it('the destination is its first point; Cancel goes back without asking', async () => {
+    fakeServer([route('1', de('Kiel'), de('Marstal'))])
+    const router = open('/boats/1/routes/1')
+    fireEvent.click(await screen.findByRole('link', { name: 'New route from Marstal' }))
+    await screen.findByRole('heading', { name: 'Create a route' })
+    expect(points()).toEqual([[10.2, 54.85]])
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Kiel ↔ Marstal' })).toHaveAttribute('href', '/boats/1/routes/1')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/boats/1/routes/1'))
+  })
+
+  it('saved as a route of its own', async () => {
+    const calls = fakeServer([route('1', de('Kiel'), de('Marstal'))])
+    const router = open('/boats/1/routes/new?from=1')
+    await screen.findByRole('heading', { name: 'Create a route' })
+    act(() => map.props!.edit!.onAppend([10.5, 54.9]))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/boats/1/routes/8'))
+    expect(calls.find((c) => c.path.endsWith('/routes/drawn'))!.body).toEqual({ coordinates: [[10.2, 54.85], [10.5, 54.9]], through: [] })
+  })
+
+  it('looked at the other way round, from the other end; a route that is gone says so', async () => {
+    fakeServer([route('1', de('Kiel'), de('Marstal'))])
+    open('/boats/1/routes/1?reverse=1')
+    fireEvent.click(await screen.findByRole('link', { name: 'New route from Kiel' }))
+    await screen.findByRole('heading', { name: 'Create a route' })
+    expect(points()).toEqual([[10.2, 54.35]])
+    cleanup()
+    open('/boats/1/routes/new?from=77')
+    expect(await screen.findByRole('heading', { name: 'Something went wrong' })).toBeInTheDocument()
+  })
+})
+
 describe('changing a route on the map', () => {
   afterEach(() => {
     changeAnswer = null

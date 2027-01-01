@@ -193,15 +193,17 @@ function storedHow(): How {
 
 /**
  * Drawing a route or changing one's line (2026-12-24, owner's decisions): the line, its undo steps and saving, for the map
- * (`BoatMap edit`) and the panel or bars beside it. `route` null with `fresh`: a new one; null without: not drawing.
+ * (`BoatMap edit`) and the panel or bars beside it. `route` null with `fresh`: a new one, with `start` its first point set
+ * already; null without: not drawing.
  * `again`: a route between its ends is suggested at once (owner's wish 2026-12-25), put into the drawing to save or undo.
  * The route is taken as it was when drawing began: the page keeps loading it, and the server refuses an outdated change.
  */
-export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDone: () => void, fresh?: { boat: Position | null }, again = false): RouteEditor | null {
+export function useRouteEditor(boat: UserBoat, route: PlannedRoute | null, onDone: () => void, fresh?: { boat: Position | null; start?: Position | null }, again = false): RouteEditor | null {
   const key = route?.id ?? (fresh ? START : null)
   const [state, setState] = useState<{ key: string; route: PlannedRoute | null; from: Drawing; drawing: Drawing; suggestion: Suggestion | null; suggested: number; stretched: Stretched } | null>(null)
   if ((state?.key ?? null) !== key) {
-    const drawing = startDrawing(route?.geometry.coordinates, route?.through)
+    const start = fresh?.start
+    const drawing = startDrawing(route?.geometry.coordinates ?? (start ? [[start.longitude, start.latitude]] : []), route?.through)
     setState(key === null ? null : { key, route, from: drawing, drawing, suggestion: null, suggested: 0, stretched: NONE })
   }
   const full = useFull()

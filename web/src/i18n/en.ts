@@ -1457,6 +1457,7 @@ export const en = {
   'routes.draw': 'Create',
   'routes.drawTitle': 'Create a route',
   'route.edit': 'Edit route',
+  'route.onward': 'New route from {place}',
   'editor.title': 'Edit {route}',
   'editor.tools': 'Drawing tools',
   'editor.start': 'Tap the map where the route starts.',

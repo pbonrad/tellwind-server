@@ -34,6 +34,8 @@ const PATHS = {
   swap: 'M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4',
   back: 'M15 6l-6 6 6 6',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
+  // from a place on: where one route ends, the next starts
+  onward: 'M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.5 15.5 19 5M11 5h8v8',
   pencil: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
   through: 'M2 12h5M17 12h5M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 12.5v-1',
   again: 'M20 11a8 8 0 0 0-14.3-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4l1.7-2M20 20v-5h-5',
