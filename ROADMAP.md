@@ -659,6 +659,18 @@ Decided and built 2027-01-01.
 
 To check with the first sails in spring 2027: the distance (300 m) and the 30 minutes.
 
+## Another destination under way - Release 0.45.0 (tellwind-server)
+
+Decided and built 2027-01-01.
+
+- "Where to?" under way: a place the boat knows or any spot on the map, compared with the way sailed now before anything changes. The route made for it is temporary unless kept.
+- "Now bound for …" tells owner, crew and visitors.
+- Notifications: two switches for owner and crew (*Passages*, *Boat and warnings*) instead of eleven boxes, on or off for visitors.
+- Suggested routes pass single red and green buoys on their right side and go round shallows by deep water.
+- "Open in Navily", and a new route from where one ends.
+
+Later: names for spots at sea instead of coordinates, why a level is what it is in the comparison, "instead of Oslo" for visitors.
+
 ## Computed routes
 
 Assessed and prototyped 2026-12-18; open water is in 0.33.0, locks and canals in 0.34.0, enough water by departure in 0.36.0. You pick a start and an end, and Tellwind suggests a route that keeps clear of land and of water shallower than the boat's draft plus a margin. Seamarks would be a bonus. Like everything in Tellwind it is not for navigation: always "suggested route, check it on a chart", never "safe".
