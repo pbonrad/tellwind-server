@@ -434,10 +434,17 @@ Planned for a later release, decided 2027-01-02. It replaces the plan of 2026-12
 **Step 2: opening without internet**
 - The app is kept on the device and opens without the server.
 - The last forecast and warnings, the destination with its route, and the track so far, each with "as of HH:MM". Distance and ETA to go come from the live position and speed.
+- The map areas already viewed stay on the device too, in the style used (not Satellite), up to a size limit; the oldest go first.
 - Signing out deletes everything kept on the device.
 
 **Step 3: the map without internet**
-- The plugin keeps map tiles on the Pi: those already viewed, and the area around the boat, the destination's route and the home harbour, fetched ahead while online. Nautical style only, size capped (500 MB by default).
+- Kept on the device itself, not on the Pi (decided 2027-01-02): nothing more to set up on board, and it also works out of reach of the Pi.
+- "Keep map on this device" on a route saves the Sea chart (Open Waters, with depths and seamarks) a few miles to each side: about 45 MB for a week from Kiel around Funen, about 115 MB for Kiel to Oslo. Only when tapped, never by itself. It says how large it is and whether the map for the route is there.
+- Without internet, the map changes to the Sea chart where the chosen style is missing. It always says "Not for navigation".
+
+**Step 4, later: the bought o-charts on board**
+- The o-charts on the Pi as one more map style, drawn by AvNav there, while the device is on the boat's Wi-Fi. Never kept on the device, never through the Tellwind server, never on share pages. Not for navigation.
+- First to be clarified with AvNav's developer and o-charts: their agreement covers AvNav, not other apps. Without a yes: a button that opens AvNav.
 
 Still to be tested: the connection from a Tellwind server on the internet (with step 1, before its release), a Wi-Fi without internet, and whether the iPad keeps the app after weeks without use.
 
