@@ -16,6 +16,8 @@ import { setWindOverlay, useWindOverlay } from './windField.ts'
 import { WindOverlay } from './WindOverlay.tsx'
 import { PointPick, type PickOptions } from './PointWeather.tsx'
 import { CurrentArrows } from './CurrentArrows.tsx'
+import { shipAt, Ships } from './Ships.tsx'
+import type { Ship } from '../onboard/signalk.ts'
 import { TideGauges, type TideGaugesOptions } from './TideGauges.tsx'
 import { WayMarkers, type WayMarkersOptions } from './WayMarkers.tsx'
 import { LineEditor, type LineEditorOptions } from './LineEditor.tsx'
@@ -33,7 +35,7 @@ import { BADGE_GAP, BOAT_BADGE_GAP, badgeOffset, badgePlaces, badgeRect, boatBad
 import { formatWeekdayTime } from '../format/time.ts'
 import { addBorders } from './borders.ts'
 import { scrollToMap, usePageScroll } from './pageScroll.ts'
-import { drawMapStyle, setDrawMapStyle, setMapStyle, setMapTides, useMapStyle, useMapTides } from './mapPreference.ts'
+import { drawMapStyle, setDrawMapStyle, setMapShips, setMapStyle, setMapTides, useMapShips, useMapStyle, useMapTides } from './mapPreference.ts'
 import { DEPTH_COLORS, LEVEL_COLORS, MAP_COLORS, MAP_STYLE_KEYS, MAP_STYLES, SEAMARK_ATTRIBUTION, SEAMARK_TILES, type MapStyleKey } from './mapStyle.ts'
 
 // The worker is bundled as a file of its own (/assets/…): served by this server like the app.
@@ -129,6 +131,11 @@ export interface BoatMapProps {
   pick?: PickOptions
   /** Tide gauges (0.36.0) and current arrows (dashboard and route page, never share pages): how high the water is now, or at a route's departure. */
   gauges?: TideGaugesOptions
+  /**
+   * Live on board (2027-01-02): the ships around the boat, which then moves every second, so the map only follows once
+   * it has moved some way. Undefined: not live.
+   */
+  ships?: Ship[] | undefined
   /** A planned route's bridges and locks (0.22): markers on the line, a pop-up with the details. */
   way?: WayMarkersOptions | null
   /**
@@ -660,6 +667,18 @@ export function nextFollowMode(mode: FollowMode, event: FollowEvent, hasBoat: bo
   }
 }
 
+/** How far (px) a boat moving every second gets before the map follows: each move of the map makes the overlays look again. */
+const FOLLOW_PX = 40
+
+/** Live: may the map stay as it is? Following: the boat is near the middle; else it is well inside. */
+function staysInView(map: MapLibreMap, boat: BoatMapProps['boat'], mode: FollowMode): boolean {
+  if (!boat || mode === 'free') return true
+  const p = map.project([boat.position.longitude, boat.position.latitude])
+  const { clientWidth: w, clientHeight: h } = map.getContainer()
+  if (mode === 'follow') return Math.hypot(p.x - w / 2, p.y - h / 2) < FOLLOW_PX
+  return p.x > FOLLOW_PX && p.y > FOLLOW_PX && p.x < w - FOLLOW_PX && p.y < h - FOLLOW_PX
+}
+
 /** A pin and a little air (px), kept free under the map's buttons. */
 const PIN_HEIGHT = 40
 
@@ -668,7 +687,7 @@ const PIN_HEIGHT = 40
  * boat in the centre, dragging lets the user look around; "Follow boat" and "Show all" go back.
  * Without network (at sea) the base map may be missing: the track and boat are still drawn.
  */
-export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, shoals, marked, look = null, picked, badges, onLineAt, focus, instant = false, controls = true, inPage = false, wind, pick, gauges, way, seamarks = false, edit = null, view = null }: BoatMapProps) {
+export function BoatMap({ track, start, end, startHome = false, endHome = false, home, boat, fitKey, maxZoom, className, defaultStyle = 'nautical', ghost, ahead, waypoint, motoring, expected, levels, shoals, marked, look = null, picked, badges, onLineAt, focus, instant = false, controls = true, inPage = false, wind, pick, gauges, ships, way, seamarks = false, edit = null, view = null }: BoatMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapLibreMap | undefined>(undefined)
   const markers = useRef<MapMarkers>({})
@@ -687,6 +706,8 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   const boatRef = useRef(boat)
   boatRef.current = boat
   const fitted = useRef<string | undefined>(undefined)
+  const shipsRef = useRef(ships)
+  shipsRef.current = ships
   const preferred = useMapStyle(defaultStyle)
   const [drawStyle, setDrawStyle] = useState(drawMapStyle)
   const mapStyle = edit ? drawStyle : preferred
@@ -716,6 +737,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
   const [ready, setReady] = useState(false)
   const windOn = useWindOverlay()
   const tidesOn = useMapTides()
+  const shipsOn = useMapShips()
   const [userFull, setFull] = useState(false)
   const full = edit ? edit.full || userFull : userFull
   const editRef = useRef(!!edit)
@@ -1172,6 +1194,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
     const changed = fitted.current !== key
     fitted.current = key
     if (editRef.current && !first) return // the line is being drawn: the map stays where the user has it
+    if (shipsRef.current && !first && !changed && wasOnlyBoat.current === onlyBoat && staysInView(mapRef.current!, boat, modeRef.current)) return
     // switching between the boat alone and a track (moored ↔ under way) is a new picture: back to "Show all"
     if (wasOnlyBoat.current !== onlyBoat) {
       wasOnlyBoat.current = onlyBoat
@@ -1227,6 +1250,7 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       {controls ? <FullscreenToggle full={full} fixed={!!edit?.full} onChange={(on) => setFull(on)} onResize={resized} /> : null}
       {controls && gauges && !edit ? <TidesToggle /> : null}
       {controls && wind && !edit ? <WindToggle /> : null}
+      {controls && ships && !edit ? <ShipsToggle /> : null}
       {controls ? (
         <StyleMenu
           style={mapStyle}
@@ -1246,15 +1270,16 @@ export function BoatMap({ track, start, end, startHome = false, endHome = false,
       {gauges && tidesOn && !edit && controls && ready && mapRef.current ? (
         <CurrentArrows map={mapRef.current} {...gauges} at={windHour ?? wind?.at ?? gauges.at ?? null} onLine={(r) => onLines(mapRef.current!, r)} relayout={relayoutCurrents} aside={way?.opened ?? (panel === 'gauge' ? panel : null)} onOpen={openPanel('current')} />
       ) : null}
+      {ships && shipsOn && !edit && ready && mapRef.current ? <Ships map={mapRef.current} ships={ships} from={boat?.position ?? null} /> : null}
       {way && ready && mapRef.current ? <WayMarkers map={mapRef.current} aside={!!edit} onLook={() => changeMode('look')} {...way} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkBadges map={mapRef.current} exclude={wayPositions} /> : null}
       {seamarksShown && ready && mapRef.current ? <SeamarkStatus map={mapRef.current} /> : null}
-      {seamarksShown && ready && mapRef.current ? <SeamarkPick map={mapRef.current} skip={(x, y) => !!onLineAtRef.current && onHoverLine(mapRef.current!, x, y, !!levelsRef.current.features[0]?.properties.ahead)} /> : null}
+      {seamarksShown && ready && mapRef.current ? <SeamarkPick map={mapRef.current} skip={(x, y) => shipAt(mapRef.current!, x, y) !== null || (!!onLineAtRef.current && onHoverLine(mapRef.current!, x, y, !!levelsRef.current.features[0]?.properties.ahead))} /> : null}
       {pick && !edit && controls && ready && mapRef.current ? (
         <PointPick
           map={mapRef.current}
-          // the level line and the seamarks take their clicks themselves
-          skip={(x, y) => (!!onLineAtRef.current && onHoverLine(mapRef.current!, x, y, !!levelsRef.current.features[0]?.properties.ahead)) || (seamarksShown && seamarksAt(mapRef.current!, x, y, seamarkReach()).length > 0)}
+          // the level line, the seamarks and the ships take their clicks themselves
+          skip={(x, y) => shipAt(mapRef.current!, x, y) !== null || (!!onLineAtRef.current && onHoverLine(mapRef.current!, x, y, !!levelsRef.current.features[0]?.properties.ahead)) || (seamarksShown && seamarksAt(mapRef.current!, x, y, seamarkReach()).length > 0)}
           boatId={pick.boatId}
           from={pick.from ?? null}
           aside={gaugeOpen}
@@ -1308,6 +1333,16 @@ export function WindToggle() {
       onClick={() => setWindOverlay(!on)}
     >
       <Icon name="wind" size={18} />
+    </button>
+  )
+}
+
+/** The ships around the boat on or off, one press; remembered in this browser. */
+export function ShipsToggle() {
+  const on = useMapShips()
+  return (
+    <button type="button" className="map-button map-ships-toggle" aria-pressed={on} aria-label={t('map.ships')} title={t('map.shipsHint')} onClick={() => setMapShips(!on)}>
+      <Icon name="ship" size={18} />
     </button>
   )
 }

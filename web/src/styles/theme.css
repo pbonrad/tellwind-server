@@ -74,7 +74,9 @@
   --space-5: 24px;
   --space-6: 32px;
 
-  --topbar-height: 56px;
+  /* its real height, everything that sticks below the bar counts on it: where the page reaches under the clock, its row
+     (44 px and the line) comes below that strip (not on the owner's iPad, which keeps the strip for itself) */
+  --topbar-height: max(56px, calc(env(safe-area-inset-top) + 45px));
   --tabbar-height: 64px;
   /* the tab bar is this much higher on phones without a home button. The tabs are centred in the whole bar (owner,
      2026-12-25: with the safe area below them they looked stranded high up), but for 3 px and some room at the sides that keep

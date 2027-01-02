@@ -59,3 +59,21 @@ describe('display units', () => {
     expect((await call(url, '/api/v1/session/units', { method: 'PUT', body: IMPERIAL })).status).toBe(401)
   })
 })
+
+describe('live on board', () => {
+  const put = (body: unknown, c: string | undefined = cookie) => call(url, '/api/v1/session/on-board', { ...(c ? { cookie: c } : {}), method: 'PUT', body })
+
+  it('keeps the address in this device’s cookie, and takes it away', async () => {
+    const res = await put({ address: 'https://Boat.local:3443/' })
+    expect([res.status, res.body]).toEqual([200, { address: 'https://boat.local:3443' }])
+    expect(res.headers.get('set-cookie')).toMatch(/^tellwind_on_board=https%3A%2F%2Fboat\.local%3A3443; Path=\/; SameSite=Lax; Max-Age=\d+$/)
+    const off = await put({ address: null })
+    expect(off.body).toEqual({ address: null })
+    expect(off.headers.get('set-cookie')).toContain('Max-Age=0')
+  })
+
+  it('400 for anything but an https address, 401 without a login', async () => {
+    for (const body of [{ address: 'http://boat.local' }, { address: '' }, {}, { address: 'https://b.local', more: 1 }]) expect((await put(body)).status).toBe(400)
+    expect((await call(url, '/api/v1/session/on-board', { method: 'PUT', body: { address: null } })).status).toBe(401)
+  })
+})

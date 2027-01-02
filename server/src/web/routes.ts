@@ -4,6 +4,7 @@ import { extname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { onBoardAddress, onBoardCookie } from './on-board.ts'
 
 /**
  * Serves the web app (`web/dist`, built by Vite) from this server, so app and API share one
@@ -46,6 +47,9 @@ export const APP_CSP = [
   "form-action 'self'",
   "frame-ancestors 'none'",
 ].join('; ')
+
+/** With the boat's Signal K of this device (`on-board.ts`): its live stream, nothing else there. */
+export const cspWith = (boat: string) => APP_CSP.replace("connect-src 'self'", `connect-src 'self' ${boat.replace(/^https:/, 'wss:')}`)
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -104,20 +108,26 @@ export function loadWebFiles(dir: string): Map<string, WebFile> {
 const acceptsGzip = (req: FastifyRequest) => /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))
 
 function send(req: FastifyRequest, reply: FastifyReply, file: WebFile) {
+  const page = file.type.startsWith('text/html')
+  // share pages are for strangers and never connect to a boat
+  const boat = page && !req.url.startsWith('/share/') ? onBoardAddress(req.headers.cookie) : undefined
+  // the address is part of the page: a 304 must not keep the policy of another one
+  const etag = boat ? `"${createHash('sha256').update(file.etag + boat).digest('base64url').slice(0, 27)}"` : file.etag
   void reply
     .header('Content-Type', file.type)
-    .header('ETag', file.etag)
+    .header('ETag', etag)
     .header('Cache-Control', file.immutable ? 'public, max-age=31536000, immutable' : 'no-cache')
     .header('X-Content-Type-Options', 'nosniff')
-  if (file.type.startsWith('text/html')) {
+  if (page) {
     void reply
-      .header('Content-Security-Policy', APP_CSP)
+      .header('Content-Security-Policy', boat ? cspWith(boat) : APP_CSP)
       // share links carry their token in the URL: never send it to other sites
       .header('Referrer-Policy', 'same-origin')
       .header('X-Frame-Options', 'DENY')
+    if (boat) void reply.header('Set-Cookie', onBoardCookie(boat, req.protocol === 'https'))
   }
   if (file.gzip) void reply.header('Vary', 'Accept-Encoding')
-  if (req.headers['if-none-match'] === file.etag) return reply.code(304).send()
+  if (req.headers['if-none-match'] === etag) return reply.code(304).send()
   if (file.gzip && acceptsGzip(req)) return reply.header('Content-Encoding', 'gzip').send(file.gzip)
   return reply.send(file.body)
 }

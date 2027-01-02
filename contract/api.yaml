@@ -102,6 +102,26 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /api/v1/session/on-board:
+    put:
+      operationId: setOnBoardAddress
+      description: |
+        Where this device finds the boat's own Signal K (live on board). Kept in a cookie of this browser only; the
+        server never connects to it, but allows pages other than share pages to open its live stream.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OnBoardAddress' }
+      responses:
+        '200':
+          description: Saved (the address as kept); sets or clears the cookie.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OnBoardAddress' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /api/v1/setup:
     get:
       operationId: getSetup
@@ -3230,6 +3250,16 @@ components:
           oneOf:
             - type: 'null'
             - { $ref: '#/components/schemas/MultiLineString' }
+
+    OnBoardAddress:
+      type: object
+      required: [address]
+      additionalProperties: false
+      properties:
+        address:
+          type: [string, 'null']
+          maxLength: 300
+          description: The Signal K server on board as an https address without a path (`https://boat.local:3443`); null = none.
 
     Units:
       type: object

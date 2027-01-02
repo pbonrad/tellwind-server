@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client.ts'
+import { useKept } from '../app/kept.ts'
 import { routeWeatherQuery, type RouteWeatherChoice } from './routeWeather.ts'
 import { dashboardKey } from '../live/useLiveDashboard.ts'
 import type { CourseStart, Destination, DestinationInput, DrawnRoute, OnTheWay, PlannedRoute, PlannedRouteUpdate, RouteLineUpdate, RouteSuggestion, SailTo, WayCorrection } from '../api/schema.gen.ts'
@@ -69,19 +70,19 @@ export function useRouteWeather(boatId: string, routeId: string, choice: RouteWe
 
 /**
  * The weather on the way still ahead (0.28). Asked again with every new fix (`asOf`, about every 5 min): the server
- * works it out from the forecast it holds, so that costs no weather call. The old answer stays until the new one is in,
- * for the same destination only.
+ * works it out from the forecast it holds, so that costs no weather call. The old answer stays until the new one is in
+ * (also without internet), for the same destination only.
  */
 export function useDestinationWeather(boatId: string, d: Pick<Destination, 'routeId' | 'reverse' | 'asOf'>) {
-  return useQuery({
+  const query = useQuery({
     queryKey: ['destinationWeather', boatId, d.routeId, d.reverse, d.asOf],
     queryFn: ({ signal }) => api('getDestinationWeather', { params: { boatId }, signal }),
-    placeholderData: (last) => (last && last.routeId === d.routeId && last.reverse === d.reverse ? last : undefined),
     staleTime: 10 * 60_000,
     refetchInterval: 10 * 60_000,
     refetchOnWindowFocus: true,
     retry: (count, err) => count < 1 && !(err instanceof ApiError),
   })
+  return useKept(['destinationWeather', boatId, d.routeId, d.reverse], query)
 }
 
 /**

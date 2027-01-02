@@ -15,11 +15,11 @@ export function safeNext(next: string | null): string {
 export function LoginPage() {
   usePageTitle(t('login.title'))
   const session = useSession()
-  const login = useLogin()
   const setup = useSetupState()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
+  const login = useLogin(next)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
 

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client.ts'
+import { useKept } from '../app/kept.ts'
 import type { WeatherNow } from '../api/schema.gen.ts'
 import { invalidateTracks } from '../tracks/queries.ts'
 
@@ -25,9 +26,11 @@ const REFRESH_MS = 15 * 60_000
  */
 export function useWeatherNow(source: WeatherSource, place: { latitude: number; longitude: number }) {
   const where = `${place.latitude.toFixed(2)},${place.longitude.toFixed(2)}`
-  return useQuery<WeatherNow>({
-    // a picked point: its own key, so it never stands in for the boat's weather (which has warnings and the observed trend)
-    queryKey: ['token' in source ? 'weatherNow' : source.at ? 'weatherAt' : 'weatherNow', 'token' in source ? `share:${source.token}` : source.boatId, where],
+  // a picked point: its own key, so it never stands in for the boat's weather (which has warnings and the observed trend)
+  const kind = !('token' in source) && source.at ? 'weatherAt' : 'weatherNow'
+  const whose = 'token' in source ? `share:${source.token}` : source.boatId
+  const query = useQuery<WeatherNow>({
+    queryKey: [kind, whose, where],
     queryFn: ({ signal }) => weatherNow(source, signal),
     staleTime: REFRESH_MS,
     refetchInterval: REFRESH_MS,
@@ -36,6 +39,8 @@ export function useWeatherNow(source: WeatherSource, place: { latitude: number; 
     // an answer (503: no weather service or it failed; 404) won't change on a quick retry: the next refetch
     retry: (count, err) => count < 1 && !(err instanceof ApiError),
   })
+  // the boat sailed on: what was there a mile ago until the new answer; never one picked point's for another
+  return useKept(kind === 'weatherAt' ? [kind, whose, where] : [kind, whose], query)
 }
 
 /** "Mark as moored" and "Under way again": the dashboard stream brings the change too, this is quicker. */

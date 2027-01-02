@@ -1,11 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UserBoat } from '../src/api/schema.gen.ts'
 import { routes } from '../src/app/routes.tsx'
-import { createQueryClient } from '../src/app/session.ts'
+import { createQueryClient, SESSION_KEY, useLogin } from '../src/app/session.ts'
 import { safeNext } from '../src/pages/LoginPage.tsx'
 import { NO_DETAILS } from './boat.ts'
 
@@ -133,6 +133,25 @@ describe('login', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong username or password.')
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
+  })
+
+  it('on an iPad\'s home screen the next page is loaded afresh, or its top bar stays faded', async () => {
+    fakeServer([BLUE])
+    const client = createQueryClient()
+    const load = vi.fn()
+    const { result } = renderHook(() => useLogin('/boats/1', load), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> })
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+    try {
+      result.current.mutate({ username: 'skipper', password: 'wrong' })
+      await waitFor(() => expect(result.current.isError).toBe(true))
+      expect(load).not.toHaveBeenCalled()
+      result.current.mutate({ username: 'skipper', password: 'secret' })
+      await waitFor(() => expect(load).toHaveBeenCalledWith('/boats/1'))
+      expect(result.current.isPending).toBe(true)
+      expect(client.getQueryData(SESSION_KEY)).toBeUndefined()
+    } finally {
+      Reflect.deleteProperty(navigator, 'standalone')
+    }
   })
 
   it('only same-app paths are followed after logging in', () => {

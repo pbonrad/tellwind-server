@@ -16,12 +16,14 @@ import {
 import { changePassword, checkLogin, PasswordRuleError, USERNAME_PATTERN, type User } from './users.ts'
 import { createFirstUser, SetupInputError, setupCodeMatches, setupNeeded, type SetupCode } from './setup.ts'
 import { getUnits, saveUnits, type Units } from './units.ts'
+import { onBoardCookie, onBoardOrigin } from '../web/on-board.ts'
 
 const users = new WeakMap<FastifyRequest, User>()
 const validateLogin = apiSpec.compile({ $ref: '#/components/schemas/LoginRequest' })
 const validateSetup = apiSpec.compile({ $ref: '#/components/schemas/SetupRequest' })
 const validatePasswordChange = apiSpec.compile({ $ref: '#/components/schemas/PasswordChange' })
 const validateUnits = apiSpec.compile({ $ref: '#/components/schemas/Units' })
+const validateOnBoard = apiSpec.compile({ $ref: '#/components/schemas/OnBoardAddress' })
 
 /** The logged-in user of a request that passed `requireUser`. */
 export function currentUser(req: FastifyRequest): User {
@@ -147,6 +149,14 @@ export async function authRoutes(
     if (!validateUnits(req.body)) throw new HttpError(400, 'bad_request', 'units: speed, wind, distance, depth, temperature and pressure')
     await saveUnits(pool, currentUser(req).id, req.body as Units)
     return req.body
+  })
+
+  // Live on board: this device's way to the boat's Signal K (web/on-board.ts). Nothing is stored here.
+  app.put('/api/v1/session/on-board', { onRequest: requireUser(pool) }, async (req, reply) => {
+    const address = validateOnBoard(req.body) ? (req.body as { address: string | null }).address : undefined
+    const origin = address === null ? null : onBoardOrigin(address)
+    if (origin === undefined) throw new HttpError(400, 'bad_request', 'address: https://<name>:<port>, or null')
+    return reply.header('Set-Cookie', onBoardCookie(origin, isSecure(req))).send({ address: origin })
   })
 
   // Change your own password. A wrong current password counts as a failed login (403, not 401:

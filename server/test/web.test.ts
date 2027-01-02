@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app.ts'
 import type { Pool } from '../src/db.ts'
 import { APP_CSP } from '../src/web/routes.ts'
+import { onBoardOrigin } from '../src/web/on-board.ts'
 import { defaultTestConfig } from './helpers/server.ts'
 
 // The web routes never touch the database.
@@ -43,6 +44,40 @@ describe('web app', () => {
     expect(res.headers['referrer-policy']).toBe('same-origin')
     expect(res.headers['x-frame-options']).toBe('DENY')
     expect(res.headers['x-content-type-options']).toBe('nosniff')
+  })
+
+  it('the boat’s Signal K of this device: its stream allowed on the app’s pages, never on share pages', async () => {
+    const cookie = `tellwind_on_board=${encodeURIComponent('https://boat.local:3443')}`
+    const plain = await app.inject({ url: '/boats/1' })
+    const res = await app.inject({ url: '/boats/1', headers: { cookie } })
+    const csp = String(res.headers['content-security-policy'])
+    expect(csp).toContain("connect-src 'self' wss://boat.local:3443 https://")
+    expect(csp.replace(' wss://boat.local:3443', '')).toBe(APP_CSP)
+    expect(res.headers['set-cookie']).toMatch(/^tellwind_on_board=https%3A%2F%2Fboat\.local%3A3443; .*Max-Age=34560000/)
+    // the policy is part of the page: no 304 for a page kept with another one
+    expect(res.headers.etag).not.toBe(plain.headers.etag)
+    expect((await app.inject({ url: '/boats/1', headers: { cookie, 'if-none-match': String(plain.headers.etag) } })).statusCode).toBe(200)
+    expect((await app.inject({ url: '/boats/1', headers: { cookie, 'if-none-match': String(res.headers.etag) } })).statusCode).toBe(304)
+
+    const share = await app.inject({ url: '/share/abc', headers: { cookie } })
+    expect(share.headers['content-security-policy']).toBe(APP_CSP)
+    expect(share.headers['set-cookie']).toBeUndefined()
+    expect((await app.inject({ url: '/boats/1', headers: { cookie: `tellwind_on_board=${encodeURIComponent("https://x.y; script-src *")}` } })).headers['content-security-policy']).toBe(APP_CSP)
+  })
+
+  it.each([
+    ['http://boat.local:3000', undefined],
+    ['wss://boat.local', undefined],
+    ['https://boat.local:3443/signalk', undefined],
+    ['https://me:secret@boat.local', undefined],
+    ['https://*.local', undefined],
+    ["https://boat.local;script-src", undefined],
+    ["https://boat.local 'self'", undefined],
+    ['boat.local', undefined],
+    ['https://Boat.local:3443', 'https://boat.local:3443'],
+    ['https://192.168.1.5:3443/', 'https://192.168.1.5:3443'],
+  ])('only a plain https origin goes into the policy: %s', (address, origin) => {
+    expect(onBoardOrigin(address)).toBe(origin)
   })
 
   it('hashed assets: long cache, gzip when accepted, ETag → 304', async () => {

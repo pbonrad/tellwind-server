@@ -1095,6 +1095,41 @@ describe('map hosts', () => {
   })
 })
 
+describe('live on board', () => {
+  class BoatSocket {
+    static last: BoatSocket
+    onopen?: () => void
+    onmessage?: (e: { data: string }) => void
+    onclose?: () => void
+    constructor() {
+      BoatSocket.last = this
+    }
+    send() {}
+    close() {}
+  }
+  afterEach(() => {
+    document.cookie = 'tellwind_on_board=; Max-Age=0'
+  })
+  it('the mark in place of Offline, and the values straight from Signal K', async () => {
+    document.cookie = `tellwind_on_board=${encodeURIComponent('https://boat.local:3443')}`
+    vi.stubGlobal('WebSocket', BoatSocket)
+    renderDashboard(dashboard({ status: { ...dashboard().status, state: 'offline', online: false } }), { ...BOAT, source: 'signalk' } as UserBoat)
+    expect(await screen.findByText('Offline')).toBeInTheDocument()
+    expect(screen.getByText(/The boat is offline/)).toBeInTheDocument()
+    const now = new Date().toISOString()
+    const say = (m: unknown) => BoatSocket.last.onmessage!({ data: JSON.stringify(m) })
+    act(() => {
+      say({ self: 'vessels.urn:mrn:signalk:uuid:7' })
+      say({ context: 'vessels.self', updates: [{ timestamp: now, values: [{ path: 'navigation.speedThroughWater', value: 7.7 * KN }] }] })
+    })
+    expect(await screen.findByText('On board · live', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.queryByText('Offline')).not.toBeInTheDocument()
+    expect(screen.queryByText(/The boat is offline/)).not.toBeInTheDocument()
+    expect(screen.getByText('Sailing')).toBeInTheDocument()
+    expect(screen.getByLabelText('Instruments', { selector: 'section' })).toHaveTextContent('7.7 kn')
+  })
+})
+
 describe('depth', () => {
   it('below surface, else below transducer, else below keel', async () => {
     const { depthOf } = await import('../src/dashboard/values.ts')

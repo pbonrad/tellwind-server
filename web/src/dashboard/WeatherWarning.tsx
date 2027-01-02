@@ -27,7 +27,8 @@ export function warningText(w: Warning): string {
  */
 export function WeatherWarnings({ boatId, position, onOpen }: { boatId: string; position: { latitude: number; longitude: number }; onOpen?: () => void }) {
   const weather = useWeatherNow({ boatId }, position)
-  const warnings = weather.data?.warnings ?? []
+  // a forecast kept without internet: what it warned of may be over
+  const warnings = (weather.data?.warnings ?? []).filter((w) => Date.parse(w.to) > Date.now())
   if (!warnings.length) return null
   return (
     <div className="weather-warnings">

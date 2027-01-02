@@ -46,11 +46,20 @@ export function useSession() {
   })
 }
 
-export function useLogin() {
+/**
+ * Logs in. Opened from an iPhone's or iPad's home screen, `next` is then loaded as a new page: iOS looks for a bar at the
+ * top edge only until the first tap after a page load (WebKit's `canSampleTopFixedContainerEdge`), and the login page has
+ * none, so the top bar stayed faded until the app was opened again (owner's iPad, 2027-01-02).
+ */
+export function useLogin(next = '/', load = (url: string) => window.location.replace(url)) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (body: LoginRequest) => api('login', { body }),
     onSuccess: (session) => {
+      if ((navigator as { standalone?: boolean }).standalone) {
+        load(next)
+        return new Promise<void>(() => {}) // "Logging in…" until the new page is there
+      }
       client.removeQueries({ predicate: (q) => q.queryKey[0] !== SESSION_KEY[0] })
       client.setQueryData(SESSION_KEY, session)
     },

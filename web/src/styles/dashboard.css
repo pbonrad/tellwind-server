@@ -92,6 +92,37 @@
   background: var(--sailing);
 }
 
+.on-board-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+a.on-board-mark:hover {
+  text-decoration: underline;
+}
+.on-board-dot {
+  width: 8px;
+  height: 8px;
+  margin-inline: 3px 0;
+  border-radius: 50%;
+  background: var(--sailing);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sailing) 25%, transparent);
+  animation: on-board-pulse 2s ease-in-out infinite;
+}
+@keyframes on-board-pulse {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--sailing) 12%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .on-board-dot {
+    animation: none;
+  }
+}
+
 .live-badge {
   flex: none;
   display: inline-flex;
@@ -137,7 +168,7 @@
 .boat-map {
   position: relative;
   /* scrolled to (a tapped row of "On the way"): clear of the bar at the top */
-  scroll-margin-top: calc(var(--topbar-height) + env(safe-area-inset-top));
+  scroll-margin-top: var(--topbar-height);
   width: 100%;
   height: 100%;
   background: var(--surface-2);
@@ -278,6 +309,7 @@
 }
 /* the wind overlay's own button above the "Map" button, the tides' beside it: a phone's map has no room for a third above (dashboard and route page) */
 .map-wind-toggle,
+.map-ships-toggle,
 .map-tides-toggle {
   position: absolute;
   right: 10px;
@@ -289,6 +321,9 @@
 }
 .map-tides-toggle {
   right: 50px;
+}
+.map-ships-toggle {
+  right: 90px;
 }
 /* full screen: under the zoom buttons; the map then covers the whole window, clear of notches */
 .map-fullscreen-toggle {
@@ -1681,7 +1716,23 @@ html.map-full body {
     grid-template-areas:
       'map header'
       'map panel';
-    height: calc(100vh - var(--topbar-height));
+    height: 100%;
+  }
+  /* exactly the window, never a page that scrolls (see .shell), nor one that springs back when pulled. A banner takes
+     its room from the map too */
+  html:has(#root > .shell > .content > .dash) {
+    overscroll-behavior: none;
+  }
+  #root:has(> .shell > .content > .dash) {
+    height: 100%;
+  }
+  .shell:has(> .content > .dash) {
+    flex: 1;
+    min-height: 0;
+  }
+  .shell > .content:has(> .dash) {
+    flex: 1;
+    min-height: 0;
   }
   .dash-map {
     height: auto;

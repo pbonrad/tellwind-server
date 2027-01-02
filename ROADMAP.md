@@ -422,12 +422,12 @@ Planned for a later release, decided 2027-01-02. It replaces the plan of 2026-12
 
 **Setup, once**
 - The plugin creates the certificate for the Pi and renews it by itself (off by default). It works only for the Pi's own name, and never replaces a certificate that is already there.
-- SSL is switched on in Signal K, and Tellwind's address is added to its allowed origins.
+- SSL is switched on in Signal K.
 - On each device that should be live on board: install and trust the certificate, then enter the boat's address in Tellwind's settings. Other devices never look for the boat.
 
-**Step 1: live values and ships on the dashboard**
-- Position, wind, speed, depth and heel second by second from Signal K. Away from the boat, the dashboard shows the uploaded records as today.
-- A mark "On board · live" beside the boat's status while the values come straight from Signal K. Without the Tellwind server it says "On board · live, no internet connection" instead of "Offline" or "Reconnecting…". When the connection to the boat is lost, the mark goes at once and the values show their time.
+**Step 1: live values and ships on the dashboard** (built 2027-01-02, not released yet; the certificate by hand until the plugin makes it)
+- Position, wind, speed, depth and heading second by second from Signal K. Away from the boat, the dashboard shows the uploaded records as today.
+- A mark "On board · live" beside the boat's status while the values come straight from Signal K. Without the Tellwind server it says "On board · live, no internet" instead of "Offline" or "Reconnecting…". When the connection to the boat is lost, the mark goes at once and the values show their time.
 - Ships with AIS on the map: name, type, course, speed, distance, and how old the position is. No collision alarms. Not for navigation.
 - Ships are shown to the owner and crew on board only. They are never sent to the server and never appear on share pages.
 

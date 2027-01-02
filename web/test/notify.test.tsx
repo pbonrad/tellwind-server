@@ -192,14 +192,16 @@ describe('share page bell', () => {
 describe('weather warnings on the dashboard', () => {
   it('a strip per warning; as a button it opens the Weather tab', async () => {
     const { WeatherWarnings } = await import('../src/dashboard/WeatherWarning.tsx')
+    const inHours = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString()
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
         new Response(
           JSON.stringify({
             warnings: [
-              { kind: 'gusts', from: '2026-06-01T15:00:00Z', to: '2026-06-01T21:00:00Z', peakAt: '2026-06-01T18:00:00Z', gust: 16, direction: 3.9 },
-              { kind: 'thunder', from: '2026-06-01T20:00:00Z', to: '2026-06-01T21:00:00Z', peakAt: '2026-06-01T21:00:00Z', gust: null, direction: null },
+              { kind: 'gusts', from: inHours(1), to: inHours(7), peakAt: inHours(4), gust: 16, direction: 3.9 },
+              { kind: 'thunder', from: inHours(6), to: inHours(7), peakAt: inHours(7), gust: null, direction: null },
+              { kind: 'gusts', from: inHours(-7), to: inHours(-1), peakAt: inHours(-4), gust: 20, direction: 3.9 }, // over: a forecast kept without internet
             ],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -210,6 +212,7 @@ describe('weather warnings on the dashboard', () => {
     renderIt(<WeatherWarnings boatId="1" position={{ latitude: 54.3, longitude: 10.1 }} onOpen={open} />)
     const gusts = await screen.findByRole('button', { name: /Gusts at the boat to 31 kn SW, .+–.+, strongest / })
     expect(screen.getByRole('button', { name: /Thunderstorms at the boat, .+–.+/ })).toBeTruthy()
+    expect(screen.getAllByRole('button')).toHaveLength(2)
     await userEvent.click(gusts)
     expect(open).toHaveBeenCalled()
   })

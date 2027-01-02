@@ -683,6 +683,12 @@ Moved out of CLAUDE.md. Owner's decisions by phase and release. Settled: do not 
 - "Needs tide" on the way into Esbjerg was a fault (owner: "not sure if I really need tide here"): the fairway is dredged to 12.8 m, the coarse survey shows 1.8 m right across it. Such a survey is not believed between pairs of buoys up to 500 m apart with a mapped
   fairway and a recommended track through them; the depth is then unknown, not enough. Buoys and fairway alone are no proof, they lead over real bars too.
 
+- Live on board (owner, 2027-01-02, tested on the iPad first): one app that reads the boat's own Signal K where it can reach it, in place of a page of its own on board with a second icon (plan of 2026-12-23). "On board · live" stands for Online / Offline then, with "no internet" when the server is gone.
+  Ships with AIS as grey triangles, a tap says the rest; no names on the map, which would cover the seamarks; those at a berth only close up; a button hides them. Set up per device, most likely on the iPad only. Later: opening without internet, map tiles on the Pi, the plugin making the certificate.
+  While live, no "server cannot be reached" banner: "no internet" beside the mark says it. The last forecast, its warnings and the level stay without internet.
+- Tellwind on an iPad's home screen (measured on the owner's, 2027-01-02): iPadOS keeps the 32 px under the clock for itself, but `100vh` counts them, so pages are as high as the window by 100 % and flex. It fades the top of the page unless it finds a fixed or sticky bar
+  there before the first tap after a page load (WebKit, `canSampleTopFixedContainerEdge`), hence a new page after logging in. Map pages on wide screens don't spring back when pulled.
+
 ## Phases
 0 scaffold · 1 ingest + key CLI · 2 deployment (Docker, Traefik) · 3 derived tracks/status/geocoding
 (+ weather recording) · 4 read API, login, live dashboard events · 5 trips, sharing, settings, merge/delete

@@ -46,6 +46,8 @@ trips, look back with statistics, and export them as a readable logbook.
 - **Widget and Apple Watch:** the boat on the Home Screen or Lock Screen of an iPhone or iPad: where it lies,
   the wind and the gusts to come, or the time of arrival. A Shortcut tells the same on an Apple Watch
   ([how](#widget-and-apple-watch)).
+- **Live on board:** on the boat's Wi-Fi the dashboard shows the instruments every second and the ships around you, straight
+  from Signal K ([how](#live-on-board)).
 - **Ask an AI:** connect Claude or another assistant and ask "How far did we sail last week?"; it can only read
   ([how](#ask-an-ai-about-the-boat)).
 - **Routes and course with Signal K:** Tellwind and the boat's Signal K server share their routes,
@@ -1276,6 +1278,42 @@ moored in Kiel. Wind SW 12 kn, gusts up to 31 kn in about 12 hours. Data from 4 
 The key can only read this status, which names places but holds no coordinates. **Do not pass the script or the
 Shortcut on:** both hold your key. **Replace key** in Settings makes the old one useless.
 Anyone who can see your Lock Screen can read a widget there.
+
+### Live on board
+
+On the boat's Wi-Fi, Tellwind can read the boat's own Signal K server directly. The dashboard then says **On board · live**:
+- The instruments and the boat on the map change every second.
+- The ships around you with AIS are on the map, if your AIS receiver feeds Signal K. Tap one for its name, type, distance,
+  speed, course and how old its position is. The line ahead of a ship is where it gets in six minutes. Ships at a berth show
+  only close up, and a button on the map hides all of them.
+- If the boat's internet fails while the dashboard is open, it stays live and says *no internet*. Opening Tellwind without
+  internet does not work yet.
+
+It shows who is around; it gives no collision warnings, and ships without AIS are missing. Not for navigation. The ships are
+only shown on the device: they are never sent to your server and never appear on share pages.
+
+Browsers allow this only when Signal K uses HTTPS with a certificate the device trusts. Signal K's own certificate is not
+enough. One way, here for a Raspberry Pi called `raspberrypi.local`:
+1. On a computer, create your own certificate authority, good only for the Pi's name, and a certificate for the Pi:
+   ```sh
+   HOST=raspberrypi.local
+   openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 3650 -subj "/CN=My boat" -keyout ca.key -out ca.pem \
+     -addext "keyUsage=critical,keyCertSign" -addext "nameConstraints=critical,permitted;DNS:$HOST"
+   openssl req -newkey rsa:2048 -nodes -subj "/CN=$HOST" -keyout ssl-key.pem -out pi.csr
+   printf "subjectAltName=DNS:$HOST\nextendedKeyUsage=serverAuth\n" > pi.ext
+   openssl x509 -req -in pi.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 800 -sha256 -extfile pi.ext -out ssl-cert.pem
+   ```
+   The Pi's certificate lasts a little over two years, as Apple accepts no longer. Keep `ca.key` in a safe place to renew it
+   with the last three commands.
+2. Copy `ssl-key.pem` and `ssl-cert.pem` into Signal K's configuration folder (`~/.signalk`), run `chmod 600 ssl-*.pem` there,
+   switch on **SSL** in Signal K under *Server → Settings* and restart it. It then answers at `https://raspberrypi.local:3443`.
+   Devices that used the old address need the new one, and other plain `http` pages under the same name may stop opening.
+3. Send `ca.pem` to the iPad or iPhone and install it under *Settings → General → VPN & Device Management*. Then switch it on
+   under *General → About → Certificate Trust Settings*.
+4. In Tellwind on that device, enter the address under **Settings → Connections → Live on board**. The card says whether the
+   boat answers. Each device has its own address; the others never look for the boat.
+
+If Signal K's security is on, *Allow readonly access* has to be on as well.
 
 ### Ask an AI about the boat
 

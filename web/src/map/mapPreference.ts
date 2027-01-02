@@ -89,6 +89,33 @@ export function useMapTides(): boolean {
   return useSyncExternalStore(subscribe, () => tides, () => true)
 }
 
+const SHIPS_KEY = 'tellwind.mapShips'
+
+function readShips(): boolean {
+  try {
+    return localStorage.getItem(SHIPS_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+let ships = readShips()
+
+/** The ships around the boat (live on board): shown until switched off in this browser. */
+export function setMapShips(value: boolean): void {
+  ships = value
+  try {
+    localStorage.setItem(SHIPS_KEY, value ? 'on' : 'off')
+  } catch {
+    // storage disabled: lasts until the page is left
+  }
+  for (const l of listeners) l()
+}
+
+export function useMapShips(): boolean {
+  return useSyncExternalStore(subscribe, () => ships, () => true)
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => listeners.delete(listener)

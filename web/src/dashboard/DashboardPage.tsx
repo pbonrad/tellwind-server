@@ -15,6 +15,7 @@ import { format, formatDistance, formatDuration, measure, type Quantity } from '
 import { passageMapProps, type BackState } from '../tracks/TrackPage.tsx'
 import { i18n, t, type MessageKey } from '../i18n/index.ts'
 import { useLiveDashboard, useNow, type LiveState } from '../live/useLiveDashboard.ts'
+import { useOnBoard, useServerGone, type OnBoard } from '../onboard/link.ts'
 import { homeFor } from '../map/PointWeather.tsx'
 import { BoatMap } from '../map/BoatMap.tsx'
 import { useWayOpened, type WayMarkersOptions } from '../map/WayMarkers.tsx'
@@ -53,6 +54,8 @@ export function DashboardPage() {
   usePageTitle(boatName(boat))
   const dashboard = useLiveDashboard(boat.id)
   const now = useNow()
+  const onBoard = useOnBoard(boat).live
+  const serverGone = useServerGone(dashboard.live)
   const moored = !!dashboard.data?.mooring
   const [chosen, selectTab] = usePanelTab(moored)
   const [picking, setPicking] = usePicker()
@@ -64,6 +67,9 @@ export function DashboardPage() {
   if (dashboard.isPending) return <Loading />
   if (showError(dashboard) || dashboard.data === undefined) return <ErrorMessage error={dashboard.error} onRetry={() => void dashboard.refetch()} />
   const d = dashboard.data
+  // on board (2027-01-02): the instruments and the boat on the map from its own Signal K; all else from the server as before
+  const shown = onBoard ? { ...d, latest: withOwnBatteries(onBoard.latest, d.latest) } : d
+  const offline = d.status.state === 'offline' && !onBoard
   const empty = !d.latest && !d.track
   const pick = () => setPicking(true)
   const sides = passageSides(d, ahead)
@@ -98,6 +104,8 @@ export function DashboardPage() {
         status={d.status}
         live={dashboard.live}
         now={now}
+        onBoard={!!onBoard}
+        serverGone={serverGone}
         // the boat counts as under way: detection may have missed its stop (next to the status it corrects)
         action={!d.mooring && d.latest?.position ? <MarkMoored boatId={boat.id} /> : null}
       />
@@ -118,7 +126,7 @@ export function DashboardPage() {
         </section>
       ) : (
         <>
-          <DashMap d={d} passageMap={passageMap} ahead={ahead} tab={tab} quiet={tab !== 'passage' || (!moored && shownSide !== 'way')} />
+          <DashMap d={d} onBoard={onBoard} passageMap={passageMap} ahead={ahead} tab={tab} quiet={tab !== 'passage' || (!moored && shownSide !== 'way')} />
           <div className="dash-panel">
             {d.mooring ? (
               // mooring mode: where the boat lies, no track; then Instruments, Passage (0.28) and Weather
@@ -142,14 +150,14 @@ export function DashboardPage() {
                   />
                   {warning}
                 </div>
-                <PanelTabs d={d} boat={boat} now={now} tab={tab} onSelect={selectTab} onMap={setPassageMap} course={course} ahead={ahead} passage={passage} />
+                <PanelTabs d={d} shown={shown} offline={offline} boat={boat} now={now} tab={tab} onSelect={selectTab} onMap={setPassageMap} course={course} ahead={ahead} passage={passage} />
               </>
             ) : (
               <>
                 {/* always visible, and small, so the tabs keep the room (owner's report 2026-12-23): the track in a line, where to */}
                 <div className="dash-fixed">
                   {d.latest?.position ? <WeatherWarnings boatId={boat.id} position={d.latest.position} onOpen={tab === 'weather' ? undefined : () => selectTab('weather')} /> : null}
-                  {d.status.state === 'offline' && d.latest ? <ValuesFrom ts={d.latest.ts} /> : null}
+                  {offline && d.latest ? <ValuesFrom ts={d.latest.ts} /> : null}
                   {d.track ? (
                     <TrackLine boatId={boat.id} track={d.track} state={d.status.state}>
                       {d.latest?.position ? destination : null}
@@ -160,7 +168,7 @@ export function DashboardPage() {
                   <CourseOnBoard boatId={boat.id} course={d.course} target={d.destination} notice />
                   {warning}
                 </div>
-                <PanelTabs d={d} boat={boat} now={now} tab={tab} onSelect={selectTab} onMap={setPassageMap} course={course} ahead={ahead} passage={passage} />
+                <PanelTabs d={d} shown={shown} offline={offline} boat={boat} now={now} tab={tab} onSelect={selectTab} onMap={setPassageMap} course={course} ahead={ahead} passage={passage} />
               </>
             )}
           </div>
@@ -175,6 +183,13 @@ export function DashboardPage() {
     </div>
   )
 }
+
+/** Live values with the batteries of the newest record, where Signal K sends none itself and that is recent. */
+function withOwnBatteries(live: NonNullable<Dashboard['latest']>, uploaded: Dashboard['latest']): NonNullable<Dashboard['latest']> {
+  if (!uploaded || Date.parse(live.ts) - Date.parse(uploaded.ts) > BATTERIES_OLD_MS) return live
+  return { ...live, values: { ...Object.fromEntries(Object.entries(uploaded.values).filter(([path]) => path.startsWith('electrical.'))), ...live.values } }
+}
+const BATTERIES_OLD_MS = 15 * 60_000
 
 /** The destination dialog; `?destination=1` opens it (the reminder's notification). */
 function usePicker(): [boolean, (open: boolean) => void] {
@@ -318,6 +333,8 @@ function useWayAhead(boatId: string, d: Dashboard['destination']): WayAhead {
  */
 function PanelTabs({
   d,
+  shown,
+  offline,
   boat,
   now,
   tab,
@@ -328,6 +345,10 @@ function PanelTabs({
   passage,
 }: {
   d: Dashboard
+  /** `d` with what the instruments read: on board straight from Signal K. */
+  shown: Dashboard
+  /** The values are old: the boat is offline and not live. */
+  offline: boolean
   boat: UserBoat
   now: Date
   tab: PanelTab
@@ -349,8 +370,8 @@ function PanelTabs({
       <>
         {course}
         {note}
-        <Instruments d={d} />
-        <Batteries d={d} engine={boat.engine} />
+        <Instruments d={shown} />
+        <Batteries d={shown} engine={boat.engine} />
       </>
     ),
   })
@@ -370,8 +391,8 @@ function PanelTabs({
   )
   if (d.mooring) {
     const tabs: Array<TabSpec<PanelTab>> = [
-      d.latest
-        ? instruments(d.status.state === 'offline' ? <ValuesFrom ts={d.latest.ts} /> : null)
+      shown.latest
+        ? instruments(offline ? <ValuesFrom ts={shown.latest.ts} /> : null)
         : {
             key: 'instruments',
             label: t('tabs.instruments'),
@@ -497,6 +518,16 @@ const ACTIVITY_LABEL: Record<NonNullable<Status['activity']>, MessageKey> = {
   underway: 'status.underway',
 }
 
+function ActivityPill({ activity }: { activity: Status['activity'] }) {
+  if (!activity) return null
+  return (
+    <span className={`status-pill status-${activity}`}>
+      <span className="status-dot" aria-hidden="true" />
+      {t(ACTIVITY_LABEL[activity])}
+    </span>
+  )
+}
+
 /**
  * The status line's labels (release 0.17, owner's decision: two labels): a pill with what the boat does (also
  * while offline: "Moored", or "Under way" when it went silent moving), then Online / Offline on its own, then
@@ -506,12 +537,7 @@ export function BoatStatusLabels({ status, now, lastSeen = 'always' }: { status:
   const showSeen = lastSeen === 'always' || !status.online
   return (
     <>
-      {status.activity ? (
-        <span className={`status-pill status-${status.activity}`}>
-          <span className="status-dot" aria-hidden="true" />
-          {t(ACTIVITY_LABEL[status.activity])}
-        </span>
-      ) : null}
+      <ActivityPill activity={status.activity} />
       <span className={status.online ? 'connection connection-online' : 'connection'}>
         <span className="connection-dot" aria-hidden="true" />
         {t(status.online ? 'status.online' : 'status.offline')}
@@ -528,17 +554,36 @@ export function lastSeenText(status: Status, now: Date): string {
   return t('status.lastSeen', { when: format(status.lastSeenAt, i18n.language, now) })
 }
 
+/** Instead of Online / Offline while the values come straight from the boat's Signal K (owner's OK 2027-01-02); leads to its setting. */
+function OnBoardMark({ serverGone }: { serverGone: boolean }) {
+  return (
+    <>
+      <Link className="on-board-mark" to="/settings?tab=connections" title={t('onboard.hint')}>
+        <span className="on-board-dot" aria-hidden="true" />
+        {t('onboard.live')}
+      </Link>
+      {serverGone ? <span className="muted">{t('onboard.noInternet')}</span> : null}
+    </>
+  )
+}
+
 function DashHeader({
   boat,
   status,
   live,
   now,
+  onBoard,
+  serverGone,
   action,
 }: {
   boat: UserBoat
   status: Status
   live: LiveState
   now: Date
+  /** The values come straight from the boat's Signal K. */
+  onBoard: boolean
+  /** The server has been out of reach for a while: the browser then keeps trying without calling its stream lost. */
+  serverGone: boolean
   /** At the end of the status line: "Mark as moored" while under way. */
   action?: ReactNode
 }) {
@@ -551,14 +596,21 @@ function DashHeader({
         </div>
         <div className="dash-status-line">
           <p className="dash-status">
-            <BoatStatusLabels status={status} now={now} />
+            {onBoard ? (
+              <>
+                <ActivityPill activity={status.activity} />
+                <OnBoardMark serverGone={serverGone} />
+              </>
+            ) : (
+              <BoatStatusLabels status={status} now={now} />
+            )}
           </p>
           {action}
         </div>
       </div>
       {/* the live connection only shows when it's lost: then the values may be out of date */}
       <span role="status">
-        {live === 'offline' ? (
+        {(live === 'offline' || serverGone) && !onBoard ? (
           <span className="live-badge live-offline" title={t('live.offline.hint')}>
             <span className="live-dot" aria-hidden="true" />
             {t('live.offline')}
@@ -625,13 +677,21 @@ function useNextWay(d: Dashboard, route: PlannedRoute | null) {
   )
 }
 
-function DashMap({ d, passageMap, ahead, tab, quiet }: { d: Dashboard; passageMap: PassageMap; ahead: WayAhead; tab: PanelTab; quiet: boolean }) {
+/** The track up to the boat, which is ahead of its newest record; not over a longer gap, where nobody knows the way. */
+function upTo(line: Track['geometry'], newest: Dashboard['latest'], boat: { latitude: number; longitude: number }): Track['geometry'] {
+  if (!newest || Date.now() - Date.parse(newest.ts) > 3 * 60_000) return line
+  return { ...line, coordinates: [...line.coordinates, [boat.longitude, boat.latitude]] }
+}
+
+function DashMap({ d, onBoard, passageMap, ahead, tab, quiet }: { d: Dashboard; onBoard: OnBoard['live']; passageMap: PassageMap; ahead: WayAhead; tab: PanelTab; quiet: boolean }) {
   const boat = useOutletContext<UserBoat>()
   const navigate = useNavigate()
   // mooring mode: the boat alone, close up; under way: the track and the boat
   const track = d.mooring ? null : d.track
-  const position = d.mooring?.position ?? d.latest?.position ?? null
-  const direction = firstValue(d.latest ?? undefined, PATHS.headingTrue, PATHS.cog, PATHS.headingMagnetic)
+  // on board the boat where it is now; moored it stays at its berth, or the position's noise would move the map
+  const latest = onBoard?.latest ?? d.latest ?? undefined
+  const position = d.mooring?.position ?? latest?.position ?? d.latest?.position ?? null
+  const direction = firstValue(latest, PATHS.headingTrue, PATHS.cog, PATHS.headingMagnetic)
   // moored with the Passage tab open: the whole way there, not the boat close up (0.28)
   const next = useNextWay(d, tab === 'passage' ? ahead.route : null)
   const way = useDashWay(d, track, ahead, quiet, !!next)
@@ -642,7 +702,7 @@ function DashMap({ d, passageMap, ahead, tab, quiet }: { d: Dashboard; passageMa
     <div className="dash-map dash-map-main">
       <BoatMap
         key={d.boat.id} // another boat: a fresh map (shows all again)
-        track={track?.geometry ?? null}
+        track={track ? (onBoard?.latest.position && !track.ended ? upTo(track.geometry, d.latest, onBoard.latest.position) : track.geometry) : null}
         start={track?.start.position ?? null}
         end={track?.ended ? track.end.position : null}
         startHome={track?.start.home ?? false}
@@ -657,6 +717,7 @@ function DashMap({ d, passageMap, ahead, tab, quiet }: { d: Dashboard; passageMa
         wind={{ boatId: d.boat.id, ...(aheadShown ? { hours: AHEAD_WIND_HOURS, at: passageMap.at ?? null } : {}) }}
         pick={{ boatId: d.boat.id, from: position, ...homeFor(boat), ...(!position ? {} : { onSail: (to) => void navigate(sailHref(d.boat.id, to)) }) }}
         gauges={{ boatId: d.boat.id }}
+        ships={onBoard?.ships}
         {...(d.mooring ? {} : passageMapProps(passageMap))}
         seamarks
         way={way}

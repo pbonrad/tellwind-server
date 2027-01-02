@@ -42,7 +42,7 @@
   .section-label-link,
   .route-name-link,
   .route-speed-link,
-  .map-button:not(.map-wind-toggle, .map-tides-toggle, .map-fullscreen-toggle) {
+  .map-button:not(.map-wind-toggle, .map-tides-toggle, .map-ships-toggle, .map-fullscreen-toggle) {
     position: relative;
   }
   .icon-button::after,

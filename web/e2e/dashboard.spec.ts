@@ -398,3 +398,47 @@ test('a click on the map shows the weather there, "More" the whole card; never o
   await expect(visitor.getByRole('region', { name: 'Weather at the picked point' })).toHaveCount(0)
   await context.close()
 })
+
+test('live on board: the mark, the values of this second and a ship that opens', async ({ page, context }) => {
+  await stubMapHosts(page)
+  await context.addCookies([{ name: 'tellwind_on_board', value: encodeURIComponent('https://boat.test:3443'), url: `http://127.0.0.1:${E2E_PORT}` }])
+  // stands in for the boat's Signal K: a ship at anchor half a mile to the east
+  await page.routeWebSocket('wss://boat.test:3443/**', (ws) => {
+    const say = (context: string, values: Record<string, unknown>) =>
+      ws.send(JSON.stringify({ context, updates: [{ timestamp: new Date().toISOString(), values: Object.entries(values).map(([path, value]) => ({ path, value })) }] }))
+    ws.send(JSON.stringify({ self: `vessels.${boatId}`, version: '2.38.0' }))
+    const timer = setInterval(() => {
+      say('vessels.self', { 'navigation.position': { latitude: 54.345, longitude: 10.15 }, 'navigation.speedThroughWater': 7.7 * KN })
+      say('vessels.urn:mrn:imo:mmsi:200000001', { '': { name: 'TEST FERRY' }, 'navigation.position': { latitude: 54.345, longitude: 10.1643 }, 'navigation.speedOverGround': 0, 'navigation.state': 'anchored' })
+    }, 1000)
+    ws.onClose(() => clearInterval(timer))
+  })
+  await upload(page, snapshots(12, new Date()))
+  await openDashboard(page)
+  await expect(page.getByText('On board · live')).toBeVisible()
+  await expect(page.locator('.instruments')).toContainText('7.7')
+  await page.getByRole('button', { name: 'Follow boat' }).click()
+  await page.waitForTimeout(1000)
+  const canvas = page.locator('canvas.maplibregl-canvas')
+  const box = (await canvas.boundingBox())!
+  const openShip = async () => {
+    for (let x = box.width / 2 + 24; x < box.width; x += 8) {
+      await page.mouse.move(box.x + x, box.y + box.height / 2)
+      if (await canvas.evaluate((el) => (el as HTMLElement).style.cursor === 'pointer')) return page.mouse.click(box.x + x, box.y + box.height / 2).then(() => true)
+    }
+    return false
+  }
+  expect(await openShip()).toBe(true)
+  await expect(page.getByRole('group', { name: 'Ship' })).toContainText(/TEST FERRY.*0\.50 nm away.*At anchor/s)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Ships', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Ships', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  expect(await openShip()).toBe(false)
+  // no internet, the boat still live: no banner (the page without the mark shows it)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    window.dispatchEvent(new Event('offline'))
+  })
+  await expect(page.locator('.connection-banner')).toHaveCount(1)
+  await expect(page.locator('.connection-banner')).toBeHidden()
+})

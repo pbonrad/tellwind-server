@@ -166,6 +166,11 @@ export type Stats = {
   lines: null | MultiLineString
 }
 
+export type OnBoardAddress = {
+  /** The Signal K server on board as an https address without a path (`https://boat.local:3443`); null = none. */
+  address: string | null
+}
+
 /**
  * How the web app shows values (they are stored and served in SI units). Per user; share
  * pages have their own choice in the browser. Wind speed is separate from boat speed.
@@ -2560,6 +2565,15 @@ export interface Operations {
     response: Units
     responseKind: 'json'
   }
+  setOnBoardAddress: {
+    method: 'PUT'
+    path: '/api/v1/session/on-board'
+    params: {}
+    query: {}
+    body: OnBoardAddress
+    response: OnBoardAddress
+    responseKind: 'json'
+  }
   getSetup: {
     method: 'GET'
     path: '/api/v1/setup'
@@ -4277,6 +4291,7 @@ export const operations = {
   logout: { method: 'DELETE', path: '/api/v1/session', responseKind: 'none' },
   changePassword: { method: 'POST', path: '/api/v1/session/password', responseKind: 'none' },
   setUnits: { method: 'PUT', path: '/api/v1/session/units', responseKind: 'json' },
+  setOnBoardAddress: { method: 'PUT', path: '/api/v1/session/on-board', responseKind: 'json' },
   getSetup: { method: 'GET', path: '/api/v1/setup', responseKind: 'json' },
   setup: { method: 'POST', path: '/api/v1/setup', responseKind: 'json' },
   listBoats: { method: 'GET', path: '/api/v1/boats', responseKind: 'json' },
