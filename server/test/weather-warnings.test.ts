@@ -39,8 +39,8 @@ const step = (hours: number, over: Partial<ForecastStepDto> = {}): ForecastStepD
 })
 
 describe('weatherWarnings (pure)', () => {
-  it('gusts from the threshold within 12 h, the strongest as the peak', () => {
-    const forecast = [step(3), step(6, { windGust: 26 * KNOT }), step(9, { windGust: 31 * KNOT, windDirection: (225 * Math.PI) / 180 }), step(15, { windGust: 40 * KNOT })]
+  it('gusts from the threshold within 24 h, the strongest as the peak', () => {
+    const forecast = [step(3), step(6, { windGust: 26 * KNOT }), step(9, { windGust: 31 * KNOT, windDirection: (225 * Math.PI) / 180 }), step(27, { windGust: 40 * KNOT })]
     expect(weatherWarnings(forecast, DEFAULT_WEATHER_ALERT, NOW)).toEqual([
       { kind: 'gusts', from: step(5).ts, to: step(9).ts, peakAt: step(9).ts, gust: 31 * KNOT, direction: (225 * Math.PI) / 180 },
     ])
@@ -77,21 +77,21 @@ describe('weatherWarnings (pure)', () => {
     expect(weatherWarnings([step(1, { windGust: 30 * KNOT })], DEFAULT_WEATHER_ALERT, now)).toMatchObject([{ from: step(0).ts, to: step(1).ts }])
   })
 
-  it('periods of such gusts or thunderstorms, hours in a row as one, also beyond 12 h', () => {
-    const forecast = [step(-1, { windGust: 30 * KNOT }), step(3, { windGust: 26 * KNOT }), step(4, { conditionId: 211 }), step(5, { windGust: 23 * KNOT }), step(15, { windGust: 25 * KNOT })]
+  it('periods of such gusts or thunderstorms, hours in a row as one, also beyond 24 h', () => {
+    const forecast = [step(-1, { windGust: 30 * KNOT }), step(3, { windGust: 26 * KNOT }), step(4, { conditionId: 211 }), step(5, { windGust: 23 * KNOT }), step(30, { windGust: 25 * KNOT })]
     const period = (from: number, to: number) => ({ from: step(from).ts, to: step(to).ts })
-    expect(warnedPeriods(forecast, DEFAULT_WEATHER_ALERT, NOW)).toEqual([period(2, 4), period(14, 15)])
-    expect(warnedPeriods(forecast, { gustKn: 25, thunder: false }, NOW, ['gusts'])).toEqual([period(2, 3), period(4, 5), period(14, 15)])
+    expect(warnedPeriods(forecast, DEFAULT_WEATHER_ALERT, NOW)).toEqual([period(2, 4), period(29, 30)])
+    expect(warnedPeriods(forecast, { gustKn: 25, thunder: false }, NOW, ['gusts'])).toEqual([period(2, 3), period(4, 5), period(29, 30)])
   })
 
-  it('the dashboard marks what its warning says: a lull inside, and a spell going on after 12 h to its end', () => {
-    const hours = Array.from({ length: 24 }, (_, i) => step(i + 1, { windGust: [3, 4, 7, 10, 11, 12, 13, 14, 20].includes(i + 1) ? (i + 1 === 14 ? 33 : 27) * KNOT : 8 }))
-    const span = { from: step(2).ts, to: step(14).ts }
+  it('the dashboard marks what its warning says: a lull inside, and a spell going on after 24 h to its end', () => {
+    const hours = Array.from({ length: 36 }, (_, i) => step(i + 1, { windGust: [3, 4, 7, 22, 23, 24, 25, 26, 32].includes(i + 1) ? (i + 1 === 26 ? 33 : 27) * KNOT : 8 }))
+    const span = { from: step(2).ts, to: step(26).ts }
     const warnings = weatherWarnings(hours, DEFAULT_WEATHER_ALERT, NOW, [], { wholeSpell: true })
-    expect(warnings).toMatchObject([{ kind: 'gusts', ...span, peakAt: step(14).ts, gust: 33 * KNOT }])
-    expect(warnedPeriods(hours, DEFAULT_WEATHER_ALERT, NOW, [], warnings)).toEqual([span, { from: step(19).ts, to: step(20).ts }])
-    // notifications and the widget: the next 12 hours only
-    expect(weatherWarnings(hours, DEFAULT_WEATHER_ALERT, NOW)).toMatchObject([{ to: step(12).ts, gust: 27 * KNOT }])
+    expect(warnings).toMatchObject([{ kind: 'gusts', ...span, peakAt: step(26).ts, gust: 33 * KNOT }])
+    expect(warnedPeriods(hours, DEFAULT_WEATHER_ALERT, NOW, [], warnings)).toEqual([span, { from: step(31).ts, to: step(32).ts }])
+    // notifications and the widget: the next 24 hours only
+    expect(weatherWarnings(hours, DEFAULT_WEATHER_ALERT, NOW)).toMatchObject([{ to: step(24).ts, gust: 27 * KNOT }])
   })
 
   it('messages say how strong, from where and when', () => {

@@ -746,12 +746,12 @@ export type NotifySettingsInput = {
   }
 }
 
-/** A warning in the next 12 hours of the forecast, by the owner's thresholds (release 0.14). */
+/** A warning in the next 24 hours of the forecast, by the owner's thresholds (release 0.14). */
 export type WeatherWarning = {
   kind: "gusts" | "thunder"
   /** When the first forecast hour with it starts; up to an hour ago when it is the running one. */
   from: string
-  /** When the last one within the 12 hours ends, or the spell still going on after them; hours in between may be without it. */
+  /** When the last one within the 24 hours ends, or the spell still going on after them; hours in between may be without it. */
   to: string
   /** The end of the hour with the strongest gust (gusts) or of the first with a thunderstorm. */
   peakAt: string
@@ -962,7 +962,7 @@ export type WeatherNow = {
   warnings?: WeatherWarning[]
   /**
    * When there are gusts or thunderstorms by the owner's thresholds, by the hour and also beyond the
-   * warnings' 12 hours; each of `warnings` from its start to its end, lulls too (with `warnings` only; never on share pages).
+   * warnings' 24 hours; each of `warnings` from its start to its end, lulls too (with `warnings` only; never on share pages).
    */
   warnedPeriods?: {
     from: string

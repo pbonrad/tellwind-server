@@ -123,7 +123,7 @@ export async function widgetStatus(pool: Pool, boatId: string, opts: WidgetStatu
   const gusty = forecast.filter((s) => s.gust !== null)
   const peak = gusty.length ? gusty.reduce((a, b) => (b.gust! > a.gust! ? b : a)) : null
 
-  // the warning looks 12 h ahead, the chart 24 h: with the chart it names the chart's strongest gust, where the dot is
+  // the warning looks at hours, the chart at 3-hour steps: with the chart it names the chart's strongest gust, where the dot is
   const charted = underWay ? null : peak
   const battery = batteryOf(values)
   const warnings: WidgetStatusDto['warnings'] = (weather ? await boatWarnings(pool, boatId, weather.hours, now) : []).map((w) =>

@@ -424,7 +424,7 @@ export const en = {
   'warning.open': 'Show the forecast',
   'warning.title': 'Weather warnings',
   'warning.text':
-    'In the next 12 hours of the forecast where the boat is. The dashboard shows them, and notifications tell whoever chose them.',
+    'In the next 24 hours of the forecast where the boat is. The dashboard shows them, and notifications tell whoever chose them.',
   'warning.gustLimit': 'Gusts from',
   'warning.thunderCheck': 'Thunderstorms',
   'notify.shareButton': 'Get notifications',

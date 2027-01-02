@@ -154,7 +154,7 @@ phone. It means that Tellwind hears nothing, which is often just a lost connecti
 
 **Says** how strong the gusts get, from where and when, or when the first thunderstorm is due.
 
-**Comes** when the forecast for the next 12 hours where the boat is has gusts from your limit (25 kn unless the owner
+**Comes** when the forecast for the next 24 hours where the boat is has gusts from your limit (25 kn unless the owner
 changes it) or thunderstorms, also while the boat is offline. Tellwind looks every 30 minutes and tells you once per
 spell of bad weather. It tells you again when the gusts are forecast at least 8 kn stronger than last told: "Stronger
 gusts: up to 40 kn SW".

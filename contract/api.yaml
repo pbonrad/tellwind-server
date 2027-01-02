@@ -3870,11 +3870,11 @@ components:
       type: object
       additionalProperties: false
       required: [kind, from, to, peakAt, gust, direction]
-      description: A warning in the next 12 hours of the forecast, by the owner's thresholds (release 0.14).
+      description: A warning in the next 24 hours of the forecast, by the owner's thresholds (release 0.14).
       properties:
         kind: { type: string, enum: [gusts, thunder] }
         from: { type: string, format: date-time, description: 'When the first forecast hour with it starts; up to an hour ago when it is the running one.' }
-        to: { type: string, format: date-time, description: 'When the last one within the 12 hours ends, or the spell still going on after them; hours in between may be without it.' }
+        to: { type: string, format: date-time, description: 'When the last one within the 24 hours ends, or the spell still going on after them; hours in between may be without it.' }
         peakAt: { type: string, format: date-time, description: 'The end of the hour with the strongest gust (gusts) or of the first with a thunderstorm.' }
         gust: { type: [number, 'null'], description: 'm/s' }
         direction: { type: [number, 'null'], description: 'rad, where the wind comes from' }
@@ -4137,7 +4137,7 @@ components:
           type: array
           description: |
             When there are gusts or thunderstorms by the owner's thresholds, by the hour and also beyond the
-            warnings' 12 hours; each of `warnings` from its start to its end, lulls too (with `warnings` only; never on share pages).
+            warnings' 24 hours; each of `warnings` from its start to its end, lulls too (with `warnings` only; never on share pages).
           items:
             type: object
             additionalProperties: false

@@ -10,8 +10,8 @@ export interface WeatherAlertSettings {
 }
 export const DEFAULT_WEATHER_ALERT: WeatherAlertSettings = { gustKn: 25, thunder: true }
 
-/** How far ahead the forecast is looked at (h). */
-export const WARNING_HOURS = 12
+/** How far ahead the forecast is looked at (h): as far as the forecast's hourly strip, so a mark there has its warning (owner, 2027-01-02). */
+export const WARNING_HOURS = 24
 /** A gust warning goes on until the gusts drop this far below the threshold (kn), so it doesn't come and go. */
 export const GUST_HYSTERESIS_KN = 3
 

@@ -97,7 +97,7 @@ describe('boat status for the widget', () => {
     expect(statusText(s)).toContain('Starter battery low: 11.5 V.')
   })
 
-  it('strong gusts still rising after 12 h: moored the warning names the strongest in the chart, under way the one within 12 h', async () => {
+  it('strong gusts still rising after 12 h: the warning names the strongest within 24 h, moored the one in the chart', async () => {
     const now = new Date()
     const rising = {
       ...weather,
@@ -124,8 +124,9 @@ describe('boat status for the widget', () => {
     apiKeyId = (await createKey(pool, BOAT)).key.id
     await send(6)
     const sailing = await gusts()
-    expect(hoursAhead(sailing.warning.at)).toBeLessThanOrEqual(12)
-    expect(sailing.warning.text).not.toBe('Strong gusts: 38 kn')
+    expect(hoursAhead(sailing.warning.at)).toBeGreaterThan(12)
+    expect(hoursAhead(sailing.warning.at)).toBeLessThanOrEqual(24)
+    expect(sailing.warning.text).toBe('Strong gusts: 38 kn')
   })
 
   it('under way: the wind measured on board; with a destination the way to go and the ETA', async () => {
