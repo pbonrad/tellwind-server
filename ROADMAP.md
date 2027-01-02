@@ -416,27 +416,29 @@ Decided 2026-12-20 and 2026-12-23. Before it the maps showed hardly any borders:
 - The server uses the same waters, no longer the nearest coast within 12 nm, so the *On the way* rows, the markers and the *entered Germany* notification match the map. The Ems is one line, as in the data.
 - Across international waters *On the way* shows two points: leaving the Netherlands, entering the United Kingdom.
 
-## On board without internet (tellwind-server + signalk-tellwind)
+## Live on board, also without internet (tellwind-server + signalk-tellwind)
 
-Planned for a later release, decided 2026-12-21/23. On board, the iPad is on the boat's Wi-Fi. When the router loses internet, the dashboard is gone. Safari will not let the Tellwind page read Signal K on the boat: the page is https, Signal K plain http. So the Signal K plugin serves an on-board view itself, from the boat's network. It works online and offline and is meant for use any time on board. Its values come from Signal K second by second, not as 5-minute records.
+Planned for a later release, decided 2027-01-02. It replaces the plan of 2026-12-21/23 with a separate on-board page and a second Home Screen icon. There is one Tellwind app. When it can reach the boat's Signal K, it shows live values and the ships around the boat, with or without internet. Safari only allows this when Signal K uses https with a certificate the device trusts. A test on the owner's iPad on 2027-01-02, with a small stand-in page and simulated ships, showed that it works. Without that setup, Tellwind stays as it is today.
 
-- Live position and instruments from Signal K: the wind dial, speed, depth and heel. The iPad's own GPS is not used (Wi-Fi iPads have none).
-- The map, from tiles the plugin keeps on the Pi:
-  - tiles already viewed
-  - the area around the boat, the destination's route and the home harbour, fetched ahead while online
-  - Nautical style only, size capped (500 MB by default)
-- The last forecast and weather warnings, with "as of HH:MM". The plugin fetches them from the Tellwind server every 15 minutes while online; offline they are not refreshed.
-- The destination with its route. The distance and ETA to go are worked out live from position and speed. Not for navigation.
-- The track so far, from the plugin's own records of the last 48 hours plus the live position.
-- The page's code comes from the Tellwind server. The plugin downloads it with its API key while online, so it always matches the server's version. It needs internet once after installing.
-- Access follows Signal K security. With it on, a Signal K login is needed. With it off, anyone on the boat's Wi-Fi can open the view, as they can open Signal K.
-- A second Home Screen icon, "Tellwind on board", added once while on board. It is the Tellwind icon on a dark ground with a small anchor, and it opens full screen with or without internet. One icon cannot do this: iOS shows another address from an installed web app only in a Safari sheet.
-- When the normal Tellwind app loses its server, it says so and points to *Tellwind on board*:
-  - a banner while the app is open
-  - an offline page when the app is opened without internet (its service worker catches navigations only and caches no data)
-  - the account menu shows the on-board address
-- New in the contract: the bundle and snapshot endpoints for the plugin, and the plugin reporting its local addresses with `PUT /api/v1/vessel`.
-- Later: AIS targets on the map from the same Signal K stream, and route weather ahead (built in 0.28.0 for the dashboard).
+**Setup, once**
+- The plugin creates the certificate for the Pi and renews it by itself (off by default). It works only for the Pi's own name, and never replaces a certificate that is already there.
+- SSL is switched on in Signal K, and Tellwind's address is added to its allowed origins.
+- On each device that should be live on board: install and trust the certificate, then enter the boat's address in Tellwind's settings. Other devices never look for the boat.
+
+**Step 1: live values and ships on the dashboard**
+- Position, wind, speed, depth and heel second by second from Signal K, marked as live. Away from the boat, the dashboard shows the uploaded records as today.
+- Ships with AIS on the map: name, type, course, speed, distance, and how old the position is. No collision alarms. Not for navigation.
+- Ships are shown to the owner and crew on board only. They are never sent to the server and never appear on share pages.
+
+**Step 2: opening without internet**
+- The app is kept on the device and opens without the server.
+- The last forecast and warnings, the destination with its route, and the track so far, each with "as of HH:MM". Distance and ETA to go come from the live position and speed.
+- Signing out deletes everything kept on the device.
+
+**Step 3: the map without internet**
+- The plugin keeps map tiles on the Pi: those already viewed, and the area around the boat, the destination's route and the home harbour, fetched ahead while online. Nautical style only, size capped (500 MB by default).
+
+Still to be tested: the connection from a Tellwind server on the internet (before step 1 is built), a Wi-Fi without internet, and whether the iPad keeps the app after weeks without use.
 
 ## Routes and course with Signal K - Release 0.26.0 (tellwind-server), 0.5.0 (signalk-tellwind)
 
