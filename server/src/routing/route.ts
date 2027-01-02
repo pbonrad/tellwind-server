@@ -1,5 +1,7 @@
+import { distances } from '../geo/line.ts'
 import type { Closure } from '../registers/register.ts'
 import type { Passed } from './canals.ts'
+import { KINK } from './rules.ts'
 
 /** One suggested route, and what is said of it. */
 export interface SuggestedRoute {
@@ -49,6 +51,15 @@ export function turning(line: [number, number][]): number {
   const across = Math.cos((line[0]![1] * Math.PI) / 180)
   const courses = line.slice(1).map((b, k) => Math.atan2((b[0] - line[k]![0]) * across, b[1] - line[k]![1]))
   return courses.slice(1).reduce((sum, c, k) => sum + Math.abs(Math.atan2(Math.sin(c - courses[k]!), Math.cos(c - courses[k]!))), 0) * (180 / Math.PI)
+}
+
+/** Where a line turns one way and right after that back again (`KINK`): the first of the two corners. */
+export function kinks(line: [number, number][]): number[] {
+  const across = Math.cos((line[0]![1] * Math.PI) / 180)
+  const along = distances(line)
+  const courses = line.slice(1).map((b, k) => Math.atan2((b[0] - line[k]![0]) * across, b[1] - line[k]![1]))
+  const turns = courses.slice(1).map((c, k) => Math.atan2(Math.sin(c - courses[k]!), Math.cos(c - courses[k]!)) * (180 / Math.PI))
+  return turns.slice(1).flatMap((t, k) => (t * turns[k]! < 0 && Math.min(Math.abs(t), Math.abs(turns[k]!)) >= KINK.turn && along[k + 2]! - along[k + 1]! <= KINK.long ? [k + 1] : []))
 }
 
 /** Routes one after the other as one. */

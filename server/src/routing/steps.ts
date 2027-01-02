@@ -1,17 +1,19 @@
 import { distances, nearestOn, part } from '../geo/line.ts'
 import { safeWaterIn, type Lateral } from '../seamap/channels.ts'
+import { landIn } from '../seamap/land.ts'
+import { ontoRoads } from './network.ts'
 import type { Avoid, Obstacles } from './obstacles.ts'
-import { together, turning, type SuggestedRoute } from './route.ts'
-import { BAR, LEFT, MARK_ROW, MARK_SIDE, OVER_BAR, SAFE_WATER, SCHEME, TILE_BUFFER_M, type Costs, type Last } from './rules.ts'
+import { kinks, together, turning, type SuggestedRoute } from './route.ts'
+import { ASIDE, BAR, KEPT_IN_M, KINK, LEFT, MARK_ROW, MARK_SIDE, NETWORK, OVER_BAR, SAFE_WATER, SCHEME, THROUGH, TILE_BUFFER_M, TO_THE_END, type Costs, type Last } from './rules.ts'
 import type { Search } from './search.ts'
-import { passedBehind, type Behind } from './sides.ts'
+import { againstOthers, againstSeries, pairsBeside, passedBehind, type Behind } from './sides.ts'
 
 /**
  * What is put right on a route once it is found, one step after the other (`STEPS`): each looks for one fault, searches again with more to keep off (`Avoid`, obstacles.ts), and takes the line found instead
  * where it is better and nothing else gets worse (`#better`). What it had to keep off for that stays for the steps after it, else it is forgotten (`#trial`).
  * A new step: its name in `STEPS` and `HELD`, a method that says what it keeps off and how much longer the way may get.
  */
-export const STEPS = ['clearOfBars', 'unwoven', 'roundRows', 'unwoven', 'staying', 'rightSide', 'tidied', 'pastSafeWater'] as const
+export const STEPS = ['clearOfBars', 'unwoven', 'roundRows', 'unwoven', 'staying', 'rightSide', 'tidied', 'toTheEnd', 'pastSafeWater', 'beside', 'throughPairs', 'straighter', 'ontoNetwork'] as const
 
 /** What a line taken instead of another may not do worse than that one, besides what is never given up (`Search.noWorse`). */
 interface Held {
@@ -39,8 +41,19 @@ const HELD = {
   staying: { ...NONE, weaves: 1, again: true, turn: LEFT.turn },
   rightSide: { ...NONE, weaves: 1, rows: true, turn: MARK_SIDE.turn },
   tidied: { ...NONE, weaves: 1, again: true, behind: true },
-  pastSafeWater: NONE,
-} satisfies Record<(typeof STEPS)[number] | 'roundSchemes', Held>
+  toTheEnd: { ...NONE, behind: true },
+  pastSafeWater: { ...NONE, behind: true },
+  beside: { ...NONE, weaves: 1, rows: true, turn: ASIDE.turn },
+  straighter: { weaves: 1, rows: true, again: true, turn: 0, behind: true },
+  throughPairs: { ...NONE, rows: true, turn: THROUGH.turn, behind: true },
+} satisfies Record<Exclude<(typeof STEPS)[number], 'ontoNetwork'> | 'roundSchemes', Held>
+
+/** Whether a place lies within a ring, given without its first point again at the end. */
+const within = ([x, y]: [number, number], ring: [number, number][]): boolean =>
+  ring.filter(([ax, ay], k) => {
+    const [bx, by] = ring[(k + 1) % ring.length]!
+    return ay > y !== by > y && x < ax + ((bx - ax) * (y - ay)) / (by - ay)
+  }).length % 2 === 1
 
 /** The steps for a route between two `ends`, by what it costs and what is given up for it. */
 export class Steps {
@@ -80,7 +93,7 @@ export class Steps {
   }
 
   /** What is kept off during a trial stays so only where it finds a route to take. */
-  async #trial(search: () => Promise<SuggestedRoute | null>): Promise<SuggestedRoute | null> {
+  async #trial<T>(search: () => Promise<T | null>): Promise<T | null> {
     const known = this.#obstacles.avoid
     const taken = await search()
     if (!taken) this.#obstacles.avoid = known
@@ -100,6 +113,8 @@ export class Steps {
   #better(other: SuggestedRoute, than: SuggestedRoute, held: Held, most: number, aim: () => boolean): boolean {
     const [is, was] = [other.line, than.line]
     return this.#search.noWorse(other, than) && other.length <= most && aim()
+      // no step takes a line out of a fairway it follows (owner, 2027-01-02)
+      && this.#obstacles.inFairwaysM(is) >= this.#obstacles.inFairwaysM(was) - KEPT_IN_M
       && (held.weaves === null || this.#weaves(is, held.weaves) <= this.#weaves(was, held.weaves))
       && (!held.rows || this.#longRows(is).length <= this.#longRows(was).length)
       && (!held.again || this.#acrossAgain(is) <= this.#acrossAgain(was))
@@ -251,7 +266,9 @@ export class Steps {
       for (const { mark } of place) tried.add(mark)
       // all of them on their right side, not only further off: with one of two left there was a kink for nothing (Moerdijk)
       const right = (line: [number, number][]) => !this.#behind(line, Infinity).some(({ mark }) => place.some((b) => b.mark === mark))
-      best = (await this.#tried({ behind: [...this.#obstacles.avoid.behind, ...place] }, (other) => this.#better(other, than, HELD.rightSide, found.length + MARK_ROW.longer, () => right(other.line) && this.#behind(other.line, MARK_SIDE.wider).length < this.#behind(than.line, MARK_SIDE.wider).length))) ?? best
+      // one put right may show the next to be wrong (Lymington Bank, then Warden), which is no worse than before: of those found by the others around them only these count
+      const wrong = (line: [number, number][]) => this.#behind(line, MARK_SIDE.wider).filter((b) => !b.odd || place.some(({ mark }) => mark === b.mark)).length
+      best = (await this.#tried({ behind: [...this.#obstacles.avoid.behind, ...place] }, (other) => this.#better(other, than, HELD.rightSide, found.length + MARK_ROW.longer, () => right(other.line) && wrong(other.line) < wrong(than.line)))) ?? best
     }
     return best
   }
@@ -277,13 +294,124 @@ export class Steps {
     return fine ? other : found
   }
 
+  /**
+   * The same route along the network of fairways wherever that is not clearly longer (network.ts). The last step: none after it may take it out again. Never more over land than before,
+   * nor through shallow water outside of the marks; between them they count more than the chart's depth.
+   */
+  async ontoNetwork(found: SuggestedRoute): Promise<SuggestedRoute> {
+    const { router } = this.#search, { grid, walls } = router
+    const { roads, rows, wings } = this.#obstacles.network
+    if (!roads.length) return found
+    this.#obstacles.block(found.clearOfRocks ?? this.#last.radii.at(-1)!, this.#ends, this.#costs)
+    const onLand = landIn(this.#obstacles.read)
+    const costOf = (p: [number, number]) => {
+      const cell = grid.cellAt(...p)
+      return cell < 0 ? 0 : router.costOf(cell, this.#costs)
+    }
+    const wall = (a: [number, number], b: [number, number]) => {
+      if (!walls.count) return false
+      const [p, q] = [grid.positionOf(...a), grid.positionOf(...b)]
+      return walls.crossed(p.x, p.y, q.x, q.y)
+    }
+    const red = (p: [number, number]) => {
+      const cell = grid.cellAt(...p)
+      return cell >= 0 && router.isRed(cell)
+    }
+    /** m of a line where something is so. */
+    const inside = (line: [number, number][], is: (p: [number, number]) => boolean) =>
+      line.slice(1).reduce((sum, b, k) => {
+        const a = line[k]!, m = distances([a, b])[1]!, n = Math.max(1, Math.ceil(m / 8))
+        let on = 0
+        for (let i = 0; i < n; i++) if (is([a[0] + ((b[0] - a[0]) * (i + 0.5)) / n, a[1] + ((b[1] - a[1]) * (i + 0.5)) / n])) on++
+        return sum + (on / n) * m
+      }, 0)
+    const at = (p: [number, number], is: (cell: number) => boolean) => {
+      const cell = grid.cellAt(...p)
+      return cell >= 0 && is(cell)
+    }
+    /** What no mark opens: land by the sea chart, a prohibited area, what lies too close to a rock or on a cardinal mark's wrong side (m), a breakwater. */
+    const never = (line: [number, number][]) => [
+      inside(line, (p) => !!onLand(...p)),
+      inside(line, (p) => at(p, (i) => this.#obstacles.closed.has(i))),
+      inside(line, (p) => at(p, (i) => !!router.blocked[i] && !router.channel[i])),
+      line.slice(1).filter((b, k) => wall(line[k]!, b)).length * 1000,
+    ]
+    const before = never(found.line)
+    for (const exact of [false, true]) {
+      const line = ontoRoads(found.line, roads, rows, wings, costOf, wall, { ...NETWORK, exact })
+      if (!line) return found
+      // a corner cut may be what led there: then with every corner
+      const now = never(line)
+      if (now.some((m, k) => m > before[k]! + 1)) continue
+      return this.#obstacles.shallowOffRoads(line, red) <= this.#obstacles.shallowOffRoads(found.line, red) + 100 ? { ...found, line, length: distances(line).at(-1)! } : found
+    }
+    return found
+  }
+
+  /** The same route on to the end of a fairway it follows and leaves before (owner, 2027-01-02: only left where that is clearly shorter). */
+  async toTheEnd(found: SuggestedRoute): Promise<SuggestedRoute> {
+    const { grid } = this.#search.router
+    const { share, longer, follows, least, tries, within, gains } = TO_THE_END
+    let best = found
+    const asked = new Set<string>()
+    for (let n = 0; n < tries; n++) {
+      const than = best, line = than.line, along = distances(line)
+      const ends: { place: [number, number]; rest: number; from: [number, number] }[] = []
+      for (const c of this.#obstacles.chains) {
+        if (!c.of) continue
+        const by = distances(c.line), length = by.at(-1)!
+        let [first, last, inside] = [Infinity, -Infinity, 0]
+        for (let s = 0; s <= length; s += 100) {
+          if (this.#off(line, { place: part(c.line, by, s, s)[0]! } as Lateral) > c.half + within) continue
+          inside += 100
+          first = Math.min(first, s)
+          last = Math.max(last, s)
+        }
+        if (inside < follows) continue
+        if (length - last >= least) ends.push({ place: c.line.at(-1)!, rest: length - last, from: part(c.line, by, last, last)[0]! })
+        if (first >= least) ends.push({ place: c.line[0]!, rest: first, from: part(c.line, by, first, first)[0]! })
+      }
+      const it = ends.filter((e) => !asked.has(e.place.join())).sort((a, b) => b.rest - a.rest)[0]
+      if (!it) break
+      asked.add(it.place.join())
+      // where the line leaves the fairway, or comes to it
+      let [at, off] = [0, Infinity]
+      for (let m = 0; m <= than.length; m += 100) {
+        const d = distances([part(line, along, m, m)[0]!, it.from])[1]!
+        if (d < off) [at, off] = [m, d]
+      }
+      const cell = grid.cellAt(...it.place), turn = grid.cellAt(...part(line, along, at, at)[0]!)
+      if (cell < 0 || turn < 0 || cell === turn || this.#ends.includes(cell) || this.#ends.includes(turn) || !this.#search.router.costOf(cell, this.#costs)) continue
+      const kept = (from: number, to: number): SuggestedRoute => ({ ...than, line: part(line, along, from, to), length: to - from })
+      const most = Math.min(longer, than.length * share, it.rest)
+      const over = (q: [number, number]) => distances([part(line, along, at, at)[0]!, it.place, q]).at(-1)!
+      // on to its end, or from its end to where it is joined: what the crow flies is not too far
+      const on = over(line.at(-1)!) - (than.length - at) <= most, from = over(line[0]!) - at <= most
+      for (const out of [true, false]) {
+        if (!(out ? on : from)) continue
+        const one = await this.#again(out ? [turn, cell] : [this.#ends[0], cell]), two = one && (await this.#again(out ? [cell, this.#ends[1]] : [cell, turn]))
+        if (!one || !two) continue
+        const way = together(out ? [kept(0, at), one, two] : [one, two, kept(at, than.length)])
+        const more = this.#obstacles.inFairwaysM(way.line) - this.#obstacles.inFairwaysM(than.line)
+        const ok = this.#better(way, than, HELD.toTheEnd, than.length + most, () => more >= it.rest * gains)
+        if (!ok) continue
+        best = way
+        break
+      }
+    }
+    return best
+  }
+
   /** The same route by way of the safe water marks near its ends (`SAFE_WATER`). The last step, not `tidied` again: in the middle of their fairways the lines past a mark were no better (owner, 2027-01-01: Harwich to Titchmarsh, Zeeland). */
   async pastSafeWater(found: SuggestedRoute): Promise<SuggestedRoute> {
     const { grid } = this.#search.router
-    const { off, within, least, longer, beside } = SAFE_WATER
+    const { off, within, least, longer, beside, sea } = SAFE_WATER
+    const { bars, laterals, read } = this.#obstacles
+    const marks = new Map([...safeWaterIn(read), ...this.#search.safeWater].map((m) => [m.map((v) => v.toFixed(4)).join(), m]))
     // each between two cells: the ends and the marks passed so far
     let legs = [{ from: this.#ends[0], to: this.#ends[1], route: found }]
-    for (const mark of safeWaterIn(this.#obstacles.read)) {
+    let entered = false
+    for (const mark of marks.values()) {
       const whole = legs.reduce((sum, l) => sum + l.route.length, 0)
       let near = { off: Infinity, leg: 0, along: 0, place: mark as number[] }
       let before = 0
@@ -297,29 +425,160 @@ export class Steps {
         before += route.length
       })
       const rest = Math.min(near.along, whole - near.along)
-      if (near.off < off[0] || near.off > off[1] || rest < least || rest > within) continue
+      if (near.off < off[0] || near.off > sea.off || rest < least || rest > sea.within) continue
+      const isSea = near.off > off[1] || rest > within
+      if (isSea) {
+        // the marks of the channel lie between it and the harbour, at either end (not so at the end of the Kadetrinne's scheme, off Gedser)
+        const line = legs.flatMap((l) => l.route.line)
+        const along = distances(line)
+        const sides = [[0, near.along], [near.along, whole]] as const
+        if (!sides.some(([a, b]) => b - a <= sea.within && bars.isBefore(mark, part(line, along, a, b), [...laterals.values()], sea))) continue
+      }
       // in a mapped fairway the line has found the way in already (Ketelmeer)
       if (this.#obstacles.fairways.maps(grid.cellAt(near.place[0]!, near.place[1]!))) continue
       const share = beside / near.off
       const cell = grid.cellAt(mark[0] + (near.place[0]! - mark[0]) * share, mark[1] + (near.place[1]! - mark[1]) * share)
       const old = legs[near.leg]!
       if (cell < 0 || cell === old.from || cell === old.to || !this.#search.router.costOf(cell, this.#costs)) continue
-      const there = await this.#again([old.from, cell])
-      const on = there && (await this.#again([cell, old.to]))
-      if (!on || !this.#better(together([there, on]), old.route, HELD.pastSafeWater, old.route.length + longer * rest, () => true)) continue
+      const by = async () => {
+        const there = await this.#again([old.from, cell])
+        const on = there && (await this.#again([cell, old.to]))
+        return on && { there, on, all: together([there, on]) }
+      }
+      const way = await this.#trial(async () => {
+        let way = await by()
+        // not behind a mark of the channel to get there (D 1 off Norderney)
+        const than = this.#behind(old.route.line)
+        const more = way && this.#behind(way.all.line).filter(({ mark }) => !than.some((b) => b.mark === mark))
+        if (more?.length) {
+          this.#avoid({ behind: [...this.#obstacles.avoid.behind, ...more] })
+          way = await by()
+        }
+        return way && this.#better(way.all, old.route, HELD.pastSafeWater, old.route.length + (isSea ? sea.longer : longer) * rest, () => true) ? way : null
+      })
+      if (!way) continue
+      const { there, on } = way
+      entered ||= isSea
       legs = legs.toSpliced(near.leg, 1, { from: old.from, to: cell, route: there }, { from: cell, to: old.to, route: on })
     }
-    return legs.length > 1 ? together(legs.map((l) => l.route)) : found
+    if (legs.length === 1) return found
+    const past = together(legs.map((l) => l.route))
+    return entered ? this.tidied(past) : past
   }
+
+  /** The same route on the right side of the marks it still passes just behind (`ASIDE`): moved on the spot, not searched again. Only those the names of their fairway's marks show to be wrong: a light on a pier has none, and its partner may be missing on the map (Roompot); and those `also` asked for, on a line that still turns at `by`. */
+  async beside(found: SuggestedRoute, also: (mark: Lateral) => boolean = () => false, by: [number, number] | null = null): Promise<SuggestedRoute> {
+    const near = (line: [number, number][], all: Behind[]) => all.filter(({ mark, named }) => (named || also(mark)) && this.#off(line, mark) <= ASIDE.off)
+    if (!near(found.line, this.#behind(found.line)).length) return found
+    this.#obstacles.block(found.clearOfRocks ?? this.#last.radii.at(-1)!, this.#ends, this.#costs)
+    let [best, line] = [found, found]
+    // one put right may show the next to be wrong, and lets that be moved as well (the three off the Veluwemeer's aqueduct): taken once there are fewer
+    const tried = new Map<Lateral, number>()
+    for (let n = 0; n < ASIDE.most; n++) {
+      const than = line
+      const now = this.#behind(than.line)
+      const it = near(than.line, now).filter(({ mark }) => (tried.get(mark) ?? 0) < 2).sort((a, b) => (tried.get(a.mark) ?? 0) - (tried.get(b.mark) ?? 0) || a.at - b.at)[0]
+      if (!it) break
+      tried.set(it.mark, (tried.get(it.mark) ?? 0) + 1)
+      const ways = this.#search.drawing.besideMark(than.line, { place: it.mark.place, away: it.away }, this.#costs).map((l) => ({ ...than, line: l, length: distances(l).at(-1)! }))
+      // the corner that led it behind the mark goes as well
+      if (by) ways.sort((a, b) => a.length - b.length)
+      line = ways.find((way) => this.#better(way, than, also(it.mark) ? HELD.throughPairs : HELD.beside, than.length + ASIDE.longer, () => (!by || way.line.includes(by)) && this.#behind(way.line).length <= now.length && !this.#behind(way.line, Infinity).some((b) => b.mark === it.mark))) ?? than
+      if (this.#behind(line.line).length < this.#behind(best.line).length) best = line
+    }
+    return best
+  }
+
+  /** The same route through the pairs of marks of its fairway it passes beside (`THROUGH`), moved on the spot. */
+  async throughPairs(found: SuggestedRoute): Promise<SuggestedRoute> {
+    const marks = [...this.#obstacles.laterals.values()]
+    let now = pairsBeside(found.line, marks)
+    if (!now.beside.length) return found
+    this.#obstacles.block(found.clearOfRocks ?? this.#last.radii.at(-1)!, this.#ends, this.#costs)
+    let best = found
+    const tried = new Map<Lateral, number>()
+    for (let n = 0; n < THROUGH.most; n++) {
+      // one may be reached once the next is (38 and 36 off Hiddensee)
+      const it = now.beside.filter(({ marks: [m] }) => (tried.get(m) ?? 0) < 2).sort((a, b) => (tried.get(a.marks[0]) ?? 0) - (tried.get(b.marks[0]) ?? 0))[0]
+      if (!it) break
+      tried.set(it.marks[0], (tried.get(it.marks[0]) ?? 0) + 1)
+      const than = best
+      const behind = this.#behind(than.line)
+      let looks = 0
+      const most = than.length + (it.between ? THROUGH.longer : THROUGH.end)
+      // round what lies between only where no straight way is good enough
+      const ways = function* (drawing: Search['drawing'], costs: Costs) {
+        for (const round of [false, true]) yield* drawing.throughPair(than.line, it, costs, round)
+      }
+      for (const line of ways(this.#search.drawing, this.#costs)) {
+        let way: SuggestedRoute = { ...than, line, length: distances(line).at(-1)! }
+        if (way.length > most) continue
+        // another mark may stand right on the way there (44 before 42): past its other side as well
+        if (looks < THROUGH.looks && this.#behind(line).length > behind.length) {
+          looks++
+          way = await this.beside(way, (mark) => !behind.some((b) => b.mark === mark), it.middle)
+        }
+        const is = pairsBeside(way.line, marks)
+        if (is.through <= now.through || is.beside.some((p) => p.marks[0] === it.marks[0]) || !this.#better(way, than, HELD.throughPairs, most, () => true)) continue
+        best = way
+        now = is
+        break
+      }
+    }
+    return best
+  }
+
+  /** The same route without the kinks it can do without (`KINK`), each on the spot. */
+  async straighter(found: SuggestedRoute): Promise<SuggestedRoute> {
+    if (!kinks(found.line).length) return found
+    const { drawing } = this.#search
+    const { fairways, laterals } = this.#obstacles
+    const marks = [...laterals.values()]
+    this.#obstacles.block(found.clearOfRocks ?? this.#last.radii.at(-1)!, this.#ends, this.#costs)
+    let best = found
+    const done = new Set<[number, number]>()
+    for (let n = 0; n < KINK.rounds; n++) {
+      const { line } = best
+      const k = kinks(line).find((i) => !done.has(line[i]!))
+      if (k === undefined) break
+      const [a, b] = [line[k]!, line[k + 1]!]
+      const between = (t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+      // from, up to, and what comes in their place
+      const ways: [number, number, [number, number][]][] = [[k, k + 1, []], [k, k, []], [k + 1, k + 1, []], [k - 1, k, []], [k + 1, k + 2, []], [k - 1, k + 1, []], [k, k + 2, []], ...[0.5, 0.25, 0.75].map((t): [number, number, [number, number][]] => [k, k + 1, [between(t)]])]
+      const { through } = pairsBeside(line, marks)
+      const outside = fairways.outside(line)
+      const fine = ways.filter(([from, to]) => from > 0 && to < line.length - 1).flatMap(([from, to, by]) => {
+        const legs = [line[from - 1]!, ...by, line[to + 1]!]
+        if (!legs.slice(1).every((q, i) => drawing.passes(legs[i]!, q, line, this.#costs))) return []
+        const other = [...line.slice(0, from), ...by, ...line.slice(to + 1)]
+        // between the two lines lies no mark: each stays on its side
+        const ring = [...line.slice(from - 1, to + 2), ...by.toReversed()]
+        if (marks.some((m) => within(m.place, ring))) return []
+        const old = line.slice(from - 1, to + 2)
+        if (marks.some((m) => this.#off(legs, m) < Math.min(KINK.near, this.#off(old, m)))) return []
+        const way = { ...best, line: other, length: distances(other).at(-1)! }
+        return this.#search.noWorse(way, found) && this.#better(way, best, HELD.straighter, found.length + KINK.longer, () => pairsBeside(other, marks).through >= through && fairways.outside(other) <= outside + LEFT.off) ? [way] : []
+      }).sort((x, y) => turning(x.line) - turning(y.line))
+      if (fine[0]) best = fine[0]
+      else done.add(a)
+    }
+    return best
+  }
+
+  #off = (line: [number, number][], { place }: Lateral): number => Math.min(...line.slice(1).map((b, k) => nearestOn(line[k]!, b, place).off))
 
   /** The single marks a line passes behind (sides.ts). */
   #behind(line: [number, number][], wide: number = MARK_SIDE.wide): Behind[] {
     const { laterals, fairways, tracks } = this.#obstacles
     const { grid, lanes } = this.#search.router
-    return passedBehind(line, [...laterals.values()], (place, mark) => {
-      const cell = grid.cellAt(...place)
-      return this.#obstacles.inGate(mark) || fairways.holds(cell) || !!lanes?.isLane(cell) || tracks.some(([a, b]) => nearestOn(a, b, place).off <= MARK_SIDE.track)
-    }, wide)
+    const marks = [...laterals.values()]
+    /** On a way for pleasure craft, outside of the ships' buoys on purpose. */
+    const beside = (place: [number, number]) => !!lanes?.isLane(grid.cellAt(...place)) || tracks.some(([a, b]) => nearestOn(a, b, place).off <= MARK_SIDE.track)
+    const channel = (place: [number, number], mark: Lateral) => this.#obstacles.inGate(mark) || fairways.holds(grid.cellAt(...place)) || beside(place)
+    const found = new Map(passedBehind(line, marks, channel, wide).map((b) => [b.mark, b]))
+    for (const b of againstSeries(line, marks, beside, (mark) => this.#obstacles.inGate(mark))) found.set(b.mark, { ...b, ...found.get(b.mark), named: true })
+    for (const b of againstOthers(line, marks, channel)) if (!found.has(b.mark)) found.set(b.mark, b)
+    return [...found.values()]
   }
 
   /** The rows of marks a line crosses that are worth going round (`MARK_ROW.least`). */

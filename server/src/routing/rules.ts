@@ -36,6 +36,10 @@ export const DEEPER = { near: 500, channel: 3, open: 1.5 }
 
 /** Water of unknown depth, and water shallow only because a coarse survey lies beside land (`DOUBTFUL`, grid.ts). */
 export const UNKNOWN_COST = 2
+/** So many times that away from marks: no better than water known to be shallow (owner, 2027-01-02: off Amrum, La Rochelle). */
+export const UNKNOWN_TIMES = 4
+/** The marks count more than the chart's depth (owner, 2027-01-02: it needs tide): between them each metre too little costs this on top of 1, water of unknown depth as much as one metre. */
+export const MARKED_SHALLOW = 0.3
 export const DOUBTFUL_COST = 5
 /** Between the marks of a channel that the depths don't show. */
 export const CHANNEL_COST = 1.1
@@ -75,6 +79,8 @@ export const OPEN_FAIRWAY = 7
 export const FAIRWAY_M = { beside: 2500, gully: 1500, along: 0.3, danger: 1000, climb: 0.5 } as const
 /** Over a bar outside of the buoys, and near one, once a line leads over one: first dear, then less so. */
 export const OVER_BAR = [{ on: 9, near: 10 }, { on: 10, near: 2 }] as const
+/** Open water: so many tenths of a cell from land and from what is too shallow. With 25 and more the lines off Stavoren and out of the Ketelmeer went wrong again (2027-01-02). */
+export const OPEN_TENTHS = 15
 /** Beside land means nearer than this. */
 export const SHORE_M = 300
 
@@ -139,8 +145,9 @@ export const CHANNELS_M = { ends: 2000, way: 700 }
  * A safe water mark near a start or end often is the entrance of the channel there (owner, 2026-12-26: Pye End): the recommended line leads past it where
  * it lies `off` it (m; nearer it does already), `within` so far of an end and not right at it (`least`), and the way
  * between is at most `longer` by this share of it. `beside`: so far from the mark itself. Never through more too shallow water, nearer to rocks or into a prohibited area. Not where the line is in a mapped fairway there: it has found the way in (Ketelmeer).
+ * `sea`: one at the open sea, up to `before` from a red or green mark as well that the line passes within `past` between it and that end, is the entrance of its channel from further `off`, `within` more and a little `longer` (owner, 2027-01-01: Helgoland to Esbjerg). Not one of a channel the line has nothing to do with (off Kiel).
  */
-export const SAFE_WATER = { off: [100, 1000], within: 9260, least: 300, longer: 0.1, beside: 60 } as const
+export const SAFE_WATER = { off: [100, 1000], within: 9260, least: 300, longer: 0.1, beside: 60, sea: { off: 5556, before: 3704, past: 1852, within: 18_520, longer: 0.15 } } as const
 
 /**
  * Red or green marks up to `apart` (m) from the next one of their colour, those of a fairway too wide for pairs, are a row. A line that crosses one row
@@ -158,6 +165,30 @@ export const MARK_ROW = { apart: 3200, hop: 2778, longer: 500, round: 0.1, most:
  * A line counts up to `wide` times the fairway's width from the mark (further off it is on another way: 0.9 and 1 moved lines off Lowestoft and Ramsgate for the worse, those put right pass within 0.55), the new one up to `wider` times; so far the water behind it is dear as well, so that the way round is no better on the far side. One that only moves further out is not taken. Nor where the line is in a lane for pleasure craft (`Lanes`) or up to `track` (m) from a recommended track on the map: those lead outside of the ships' buoys on purpose (owner, 2027-01-01). Those within `hop` (m) along the line go together, up to `most` places for each route. Not taken with more than `turn` degrees of turning in all (Cork: 64).
  */
 export const MARK_SIDE = { across: 1500, unsure: 1.5, cos: 0.5, wide: 0.6, wider: 1.5, hop: 2778, turn: 90, track: 100, partner: 0.5, beside: 40, most: 4 } as const
+/**
+ * A mark up to `own` (m) from the line is on its wrong side where all others up to `near` (m) from it say so, up to `each` of them before and after it within `hop` (m), `least` in all (owner, 2027-01-01). Not where one of the other colour stands on the line's side of it (`cos` of the angle between the two). The water behind it is dear as a fan, up to `fan` degrees to either side, or the line slips past nearer to it.
+ * So it finds D 1 and Warden, none on the seven approaches the owner drew and one on the owner's 17 routes; nearer ones only (700, or 2778 along the line) miss Warden, two before and after find three.
+ */
+export const ODD_MARK = { cos: 0.7, fan: 40, own: 700, near: 1000, hop: 5556, each: 3, least: 3 } as const
+/**
+ * A line follows a fairway by the names of its marks (`againstSeries`, owner, 2027-01-02) where it passes at least `least` others of it within `near` (m), up to `each` before and after a mark and `hop` (m) along. Their numbers go up or down along it,
+ * all but a few (`counting`: this share more one way than the other), and this share of them (`agree`) is passed on the other side than the mark that is wrong. One of a gate up to `close` (m) from the line counts also where the line leaves the fairway there: the right side of it is no way round.
+ */
+export const NAMED = { near: 300, close: 50, each: 4, least: 3, hop: 6000, counting: 0.7, agree: 0.75 } as const
+/**
+ * A line that still passes a mark up to `off` (m) behind it is moved past its other side on the spot (`besideMark`): a grid's cells are too large for a search to do so. Halfway to the mark across, or the first of these distances (`room`, m)
+ * where the water allows, in place of up to `points` corners before and after it, at most `longer` (m) for each and with no more than `turn` degrees of turning; up to `most` for a route.
+ */
+export const ASIDE = { off: 150, room: [60, 45, 32], points: 3, longer: 100, turn: 60, most: 12 } as const
+/**
+ * A line goes through every pair of marks of the fairway it follows (owner, 2027-01-02: "if there are seamarks, better to follow them"): a pair up to `width` (m) wide whose middle it passes up to `off` (m) away, heading through it (`cos` of the angle to the line's course over `course` m before and after),
+ * red and green on the same sides as at a pair of the same fairway it goes through up to `next` (m) before or after. Moved on the spot, off the line and back at a corner or `from` so many metres before and after it, or where no straight way leads there `around` what lies between from so far; at most `longer` (m) and `turn` degrees of turning more for each, up to `most` for a route; at the `end` of a row, where the line leaves the fairway or comes into it, only so much longer, or it goes on to a pair and back (Warnemünde, Volendam: 150 and 190); up to `looks` ways that pass a mark behind are put right on the way.
+ */
+export const THROUGH = { width: 300, off: 400, cos: 0.75, course: 250, next: 2500, from: [150, 300, 600, 1000], around: [600, 1200, 2400], longer: 200, turn: 170, end: 100, looks: 4, most: 24 } as const
+/**
+ * A line that turns by `turn` degrees or more and within `long` (m) back again by as much is made straighter where it can be (owner, 2027-01-02): one of the two corners left out, both, or one in the place of them. At most `longer` (m), with no more water too shallow, through as many pairs of marks, each mark on the side it was and no closer than `near` (m), or than before.
+ */
+export const KINK = { turn: 20, long: 500, longer: 15, near: 30, rounds: 60 } as const
 /**
  * On a fairway mapped as an area a route stays in it where that is not much longer (owner, 2026-12-28): a line that leaves one and is back in one within `hop` (m), more than `off` (m) long outside, is
  * searched again with its edge there dear to cross, by the same terms as a row of marks. Up to `most` such places for each route, the longest first; dear up to `beside` (m) further
@@ -335,3 +366,18 @@ export const ROUGH = {
   seam: 22_224, half: 0.45, spared: 50, passes: 200,
   whole: 0.5, direct: 1.1,
 } as const
+
+// ---- Fairways by their marks (owner, 2027-01-02: "The marks are there to be followed") ----
+
+/** Two triangles of marks no wider than this to each side make a channel, wider ones a fairway without edges (m). */
+export const CHANNEL_HALF_M = 150
+/** A named fairway's piece between two marks counts as one where no others stand between, from this far apart (m); so long it opens no water the depths close. */
+export const NAMED_GAP_M = 1500
+/** No step takes more of a line out of a fairway it follows (m). */
+export const KEPT_IN_M = 200
+/** On to the end of a named fairway a line follows for `follows` and leaves `least` before it: at most `share` and `longer` more, looked at `tries` times (m). */
+export const TO_THE_END = { share: 0.1, longer: 6000, follows: 400, least: 400, tries: 3, within: 40, gains: 0.6 }
+/** The network of fairways (network.ts): a metre in one costs `less`, one is joined from up to `reach` beside the line; on top for a change, a row crossed, a pair passed behind its marks (m). */
+export const NETWORK = { less: 0.6, reach: 2500, change: 60, row: 300, wing: 400 }
+/** From so much water of unknown depth on a line (m) a way through shallow water is asked for as well, and taken where it is this much shorter, or hardly longer with less than half as much that is unknown or shallow. */
+export const UNSURE_WAY = { most: 300, shorter: 0.9, longer: 1.1 }

@@ -7,7 +7,7 @@ import type { Lanes } from './lanes.ts'
 import { BLOCK, mostFor, Outlook } from './outlook.ts'
 import type { Schemes } from './schemes.ts'
 import { Walls } from './walls.ts'
-import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, DRIES_M, HIGH_WATER_COST, IN_FAIRWAY, LEAST_COST, MARKED_LESS, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, SHORE_M, SLOW_COST, UNKNOWN_COST, WATER_M2, type Costs } from './rules.ts'
+import { BESIDE_COST, BESIDE_WALL, CHANGE_COST, CHANNEL_COST, DEEPER, DOUBTFUL_COST, DRIES_M, HIGH_WATER_COST, IN_FAIRWAY, LEAST_COST, MARKED_LESS, MARKED_SHALLOW, MOVED_MAX_M, NETWORK_LATER, NETWORK_M, OPEN_TENTHS, SHORE_M, SLOW_COST, UNKNOWN_COST, UNKNOWN_TIMES, WATER_M2, type Costs } from './rules.ts'
 
 /**
  * The search for a route on a grid (release 0.33): A* in sixteen directions (in eight, a way round
@@ -352,10 +352,12 @@ export class Router {
     // between marks the shore beside says nothing: that is where the way is (Lemmer, along the dyke)
     const guided = this.marked[i] || this.slow[i] === IN_FAIRWAY
     const shore = (guided ? 0 : costs.shore * (1 - away / this.#far)) + (away && away <= 14 ? costs.edge : 0) + (this.beside[i] ? BESIDE_COST : 0) - (this.marked[i] ? MARKED_LESS : 0) + SLOW_COST[this.slow[i]!]!
-    if (d === UNKNOWN) return UNKNOWN_COST + shore
+    if (d === UNKNOWN) return this.marked[i] ? 1 + MARKED_SHALLOW + shore : (UNKNOWN_COST + shore) * UNKNOWN_TIMES
     if (d === DOUBTFUL) return DOUBTFUL_COST + shore
     // between marks the way is known
     const deeper = guided ? 0 : costs.deeper * Math.min(this.#deeper[i]! / (DEEPER.channel * 100), this.#besideMarked[i] || this.grid.coarse[i] ? 1 : this.#deeperOut[i]! / (DEEPER.open * 100)) ** 2
+    // the marks count more than the chart's depth: it needs tide (owner, 2027-01-02)
+    if (d < this.#draft && this.marked[i]) return 1 + (MARKED_SHALLOW * (this.#draft - d)) / 100 + shore
     if (d < this.#draft) return costs.red ? costs.red[0] + (costs.red[1] * (this.#draft - d)) / 100 + shore + deeper : 0
     const raised = this.grid.raised?.[i]
     // there at high water: the shallower for the way in, the dearer
@@ -395,6 +397,9 @@ export class Router {
 
   /** Whether a channel is needed here: too shallow, closed or not known without it. */
   needsChannel = (i: number) => this.isRed(i) || this.grid.depth[i]! >= DOUBTFUL
+
+  /** Whether there is enough water here and in the cells around (`OPEN_TENTHS`): nothing to be guided past. */
+  open = (i: number) => !this.needsChannel(i) && this.#away[i]! >= OPEN_TENTHS
 
   /** Everything a search depends on, as a short text: the same again finds the same way. */
   state(start: number, end: number, costs: Costs): string {

@@ -1217,6 +1217,8 @@ export type OnTheWay = {
   areas?: RouteArea[]
   /** Where the line lies in ships' routes: the traffic lanes of a separation scheme with the zones between them, clearways, recommended and two-way routes, and deep-water routes: one for each crossed, in order along it; not for tracks (0.38). Lanes from OpenStreetMap, what they are from official data (so far for Dutch, British and French waters and the Baltic): none does not mean that there are none. */
   lanes?: RouteLanes[]
+  /** The fairways the line goes along for 500 m or more that OpenStreetMap has as an area with a name, in order along it; not for tracks (0.46). Most are mapped in the Netherlands. */
+  fairways?: RouteFairway[]
   depths?: RouteDepths
 }
 
@@ -1330,6 +1332,20 @@ export type RouteLanes = {
   type: "scheme" | "shipping" | "deep" | null
   /** The scheme's name without "TSS" ("Off Texel"), or the route's as it follows "Shipping route" and "Deep-water route" ("near IJmuiden", 0.41); null: not known, or several meet there. */
   name: string | null
+}
+
+export type RouteFairway = {
+  id: string
+  /** m from the start along the line to where it begins */
+  distance: number
+  /** m of the line that lie in it, without gaps */
+  length: number
+  /** The middle of the stretch. */
+  position: Position
+  /** The stretch's line, [longitude, latitude]. */
+  line: number[][]
+  /** As on the map: "Boontjes". */
+  name: string
 }
 
 export type RouteBreakwater = {

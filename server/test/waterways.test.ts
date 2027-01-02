@@ -122,6 +122,25 @@ describe('canals as a network (0.34)', () => {
     expect(between(joined, here, lonLat(200, 500), lonLat(1200, 500))).toBeNull()
   })
 
+  it('out of a sea lock to open water only where no bank lies between, though land in a lock is a gate elsewhere (Corpach, owner, 2027-01-02)', () => {
+    // the canal ends at x 600; water all round from x 640 on, and south of it behind a headland
+    const water = ({ x, y }: { x: number; y: number }) => x * 46 > 640 || y * 46 > 560
+    const ways = (opening?: Parameters<Waterways['check']>[3]) => {
+      const net = new Waterways(tilesWith([{ kind: 'canal', points: [[200, 500], [600, 500]] }]), 14, here, water)
+      const headland = (lon: number, lat: number) => {
+        const { y } = here.at(lon, lat)
+        return y * 46 > 515 && y * 46 < 550
+      }
+      net.check(headland, () => true, net.ways.map((_, i) => i), opening)
+      return net.ways.filter((w) => w.toWater).map((w) => ({ south: net.y[w.b]! * 46 > 550, land: w.land }))
+    }
+    expect(ways().some((w) => w.south)).toBe(true)
+    expect(ways().filter((w) => w.south).every((w) => w.land)).toBe(true)
+    expect(ways().filter((w) => !w.south).some((w) => !w.land)).toBe(true)
+    // right beside a canal drawn as a flow line only (Loch Oich)
+    expect(ways(() => 'lead').some((w) => w.south && !w.land)).toBe(true)
+  })
+
   it('barriers apart from the network', () => {
     const tiles = tilesWith([{ kind: 'security_lock', points: [[300, 200], [300, 900]] }, { kind: 'canal', points: [[200, 500], [1200, 500]] }])
     expect(barriersIn(tiles, 14)).toHaveLength(1)

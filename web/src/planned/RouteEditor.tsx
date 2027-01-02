@@ -787,6 +787,7 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   const notes = [
     s.same ? t('suggest.same') : null,
     answer.status === 'shallow' ? t('suggest.shallow') : null,
+    route?.depths?.stretches.some((d) => d.kind === 'tide' && d.depth <= 0) ? t('suggest.dries') : null,
     routes.length === 1 && answer.detour ? detourText(answer.detour) : null,
     route?.prohibited ? t('suggest.prohibited') : null,
     moved.start >= MOVED_FAR_M ? t('suggest.movedStart', { distance: formatDistance(moved.start) }) : null,
@@ -798,6 +799,11 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   ].filter((n) => n !== null)
   return (
     <div className="editor-suggested">
+      {/* owner, 2027-01-02: nobody is to trust one unseen */}
+      <p className="editor-caution" role="note">
+        <Icon name="warning" size={18} />
+        <span>{t('suggest.caution')}</span>
+      </p>
       {routes.length > 1 ? (
         <div className="editor-choice" role="group" aria-label={t('suggest.title')}>
           {routes.map((r, i) => (
@@ -830,17 +836,17 @@ function SuggestRoute({ editor }: { editor: RouteEditor }) {
   )
 }
 
-/** Distance and number of points, or how long a suggested route takes (of two, each button says it); said aloud as they change. */
+/** Distance, and how long a suggested route takes (of two, each button says it); said aloud as they change. Not how many points (owner, 2027-01-02). */
 function Totals({ editor }: { editor: RouteEditor }) {
   const { points } = editor.drawing
   if (!points.length) return null
   const s = editor.suggest
   const suggested = s?.state === 'found' && !s.part ? s.answer?.routes : undefined
-  const more = !suggested ? tn('editor.points', points.length) : suggested.length === 1 ? <strong>{timeText(suggested[0]!.seconds)}</strong> : null
+  const time = suggested?.length === 1 ? timeText(suggested[0]!.seconds) : null
   return (
     <p className="editor-totals" role="status">
       <strong>{formatDistance(lengthOf(points))}</strong>
-      {more ? <> · {more}</> : null}
+      {time ? <> · <strong>{time}</strong></> : null}
     </p>
   )
 }
@@ -938,7 +944,7 @@ function Way({ editor, short = false }: { editor: RouteEditor; short?: boolean }
       </p>
     )
   }
-  const found = way && (way.bridges.length + way.locks.length + way.harbours.length + way.borders.length + (way.rocks?.length ?? 0) + (way.land?.length ?? 0) + (way.breakwaters?.length ?? 0) + (way.areas?.length ?? 0) + (way.lanes?.length ?? 0) + (way.depths?.stretches.length ?? 0) || way.depths?.status === 'no_draft') ? way : null
+  const found = way && (way.bridges.length + way.locks.length + way.harbours.length + way.borders.length + (way.rocks?.length ?? 0) + (way.land?.length ?? 0) + (way.breakwaters?.length ?? 0) + (way.areas?.length ?? 0) + (way.lanes?.length ?? 0) + (way.fairways?.length ?? 0) + (way.depths?.stretches.length ?? 0) || way.depths?.status === 'no_draft') ? way : null
   const alert = !!found && (found.tooLow > 0 || !!found.land?.length || !!found.breakwaters?.length || !!found.areas?.some((a) => a.entry === 'closed') || !!found.depths?.tooShallow)
   const noDepths = !stale && way?.depths?.status === 'failed'
   const list = found ? <OnTheWay way={found} airHeight={airHeight} owner={owner} highlighted={highlighted} onHighlight={onHighlight} onOpen={onOpen} subject="drawing" /> : null

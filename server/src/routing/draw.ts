@@ -2,10 +2,11 @@ import { distances, nearestOn, part, perDegree, simplify } from '../geo/line.ts'
 import { oppositeOf, type Channel } from '../seamap/channels.ts'
 import { landIn } from '../seamap/land.ts'
 import type { Canals } from './canals.ts'
+import type { Pair } from './sides.ts'
 import type { Grid } from './grid.ts'
 import type { Obstacles } from './obstacles.ts'
 import type { Router } from './router.ts'
-import { BEND, CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, FAIRWAY_TURNS, LEAST_COST, MARK_ROW, MOST_ROUNDS, ROOM_M, SCHEME, SPORT, STRAIGHT_M, TURNS, type Costs } from './rules.ts'
+import { ASIDE, BEND, CANAL_LINE_M, CARDINAL_ROUND, CORNER_M, FAIRWAY_TURNS, LEAST_COST, MARK_ROW, MOST_ROUNDS, ROOM_M, SCHEME, SPORT, STRAIGHT_M, TURNS, THROUGH, type Costs } from './rules.ts'
 
 /** One place in so many along a leg is looked at first. */
 const GLANCE = 12
@@ -111,6 +112,8 @@ export class Drawing {
   readonly #places: (cells: number[]) => [number, number][]
   /** The marks a line keeps `CARDINAL_ROUND.channel` from: those of no channel. */
   #clear: [number, number][] = []
+  /** The two marks a line is being led between (`#byWayOf`): these it may come close to. */
+  #pair: [number, number][] = []
   #known: { channels: Channel[]; between: Between } | null = null
 
   constructor(router: Router, obstacles: Obstacles, places: (cells: number[]) => [number, number][], canals: Canals | null) {
@@ -462,6 +465,124 @@ export class Drawing {
     return { line: out.reverse(), cost: best.at(-1)! }
   }
 
+  /** The ways to lead a line past the other side of a mark it passes just behind (`ASIDE`), the cheapest first; `away`: to the side it passes now. */
+  besideMark(line: [number, number][], { place, away }: { place: [number, number]; away: [number, number] }, costs: Costs): [number, number][][] {
+    const laterals = [...this.#obstacles.laterals.values()]
+    const mark = laterals.find((l) => l.place === place)
+    const other = mark && oppositeOf(mark, laterals)
+    const [latM, lonM] = perDegree(place[1])
+    const across = other ? [[(place[0] + other.place[0]) / 2, (place[1] + other.place[1]) / 2] as [number, number]] : []
+    const turns = [...across, ...ASIDE.room.map((m): [number, number] => [place[0] - (away[0] * m) / lonM, place[1] - (away[1] * m) / latM])]
+    return this.#byWayOf(line, place, turns, other ? [place, other.place] : [], costs)
+  }
+
+  /** The ways to lead a line through the middle of a pair of marks it passes beside, the cheapest first; `round`: also round what lies between. */
+  throughPair(line: [number, number][], { marks, middle }: Pair, costs: Costs, round: boolean): [number, number][][] {
+    return this.#byWayOf(line, middle, [middle], marks.map((m) => m.place), costs, THROUGH.from, round)
+  }
+
+  /**
+   * A line with one of these `turns` where it passes a `place`, in place of up to `ASIDE.points` corners before and after; it leaves the line at one of its corners, or `from` so many metres before the place, and comes back likewise
+   * (between two far corners in a narrow fairway the straight way would lead over the shallows beside it).
+   */
+  #byWayOf(line: [number, number][], place: [number, number], turns: [number, number][], pair: [number, number][], costs: Costs, from: readonly number[] = [], round = false): [number, number][][] {
+    this.#router.keep(costs)
+    // between the two of a gate its middle is as good as it gets, however narrow; also of those the line goes through already
+    this.#pair = [...pair, ...this.#pairsOn(line)]
+    this.#clear = this.#foreignMarks().filter((p) => !this.#pair.includes(p))
+    const along = distances(line)
+    const { k, at } = line.slice(1).reduce((best, b, i) => {
+      const { off, t } = nearestOn(line[i]!, b, place)
+      return off < best.off ? { k: i, off, at: along[i]! + t * (along[i + 1]! - along[i]!) } : best
+    }, { k: 0, off: Infinity, at: 0 })
+    const [first, last] = [Math.max(0, k - ASIDE.points), Math.min(line.length - 1, k + 1 + ASIDE.points)]
+    const on = (m: number) => part(line, along, m, m)[0]! as [number, number]
+    const corners = (a: number, b: number) => line.slice(a, b + 1).map((_, i) => ({ place: line[a + i]!, at: along[a + i]!, corner: true }))
+    const places = (side: 1 | -1) => from.map((m) => at + side * m).filter((m) => m > along[first]! && m < along[last]!).map((m) => ({ place: on(m), at: m, corner: false }))
+    const around = (side: 1 | -1) => (round ? THROUGH.around : []).map((m) => at + side * m).filter((m) => m > 0 && m < along.at(-1)!).map((m) => ({ place: on(m), at: m, corner: false }))
+    const ways = turns.flatMap((turn) => {
+      const legs = (ends: ReturnType<typeof corners>, leg: (p: [number, number]) => { cost: number } | null) => ends.flatMap((e) => {
+        const found = leg(e.place)
+        return found ? [{ ...e, cost: found.cost }] : []
+      })
+      let before: (ReturnType<typeof legs>[number] & { by?: [number, number][] })[] = legs([...corners(first, k), ...places(-1)], (p) => this.#legCost(p, turn, costs, Infinity))
+      if (round) before = [...before, ...this.#roundabout(around(-1), turn, costs)]
+      let after: typeof before = before.length ? legs([...corners(k + 1, last), ...places(1)], (p) => this.#legCost(turn, p, costs, Infinity)) : []
+      if (round && before.length) after = [...after, ...this.#roundabout(around(1), turn, costs).map((w) => ({ ...w, by: w.by.toReversed() }))]
+      return before.flatMap((a) => after.map((b) => {
+        const [head, tail] = [line.filter((_, i) => along[i]! < a.at), line.filter((_, i) => along[i]! > b.at)]
+        // what it leaves out on either side is counted as it was, or the longest way round would be the cheapest
+        const rest = a.at - Math.min(a.at, along[first]!) + Math.max(b.at, along[last]!) - b.at
+        const turned = head.length + tail.length + (a.corner ? 0 : 1) + (b.corner ? 0 : 1)
+        return { line: [...head, a.place, ...(a.by ?? []), turn, ...(b.by ?? []), b.place, ...tail], cost: a.cost + b.cost + (rest + turned * CORNER_M) / this.#router.grid.cellM }
+      }))
+    })
+    this.#pair = []
+    return ways.sort((a, b) => a.cost - b.cost).map((w) => w.line)
+  }
+
+  /** Whether a straight line may be sailed between two places near a line drawn before: over water, or along a canal clear of its banks. */
+  passes(a: [number, number], b: [number, number], line: [number, number][], costs: Costs): boolean {
+    this.#router.keep(costs)
+    this.#pair = this.#pairsOn(line)
+    this.#clear = this.#foreignMarks().filter((p) => !this.#pair.includes(p))
+    const leg = this.#legCost(a, b, costs, Infinity)
+    this.#pair = []
+    // a cell of water can hold a spit narrower than itself
+    return (leg !== null && this.#offLand(a, b, [0], false)) || this.#offLand(a, b)
+  }
+
+  /** Water on the map all along a straight line, `STRAIGHT_M` to both `sides` as well; `unknown`: where the map says nothing counts as land. */
+  #offLand(a: [number, number], b: [number, number], sides = [0, STRAIGHT_M, -STRAIGHT_M], unknown = true): boolean {
+    const onLand = landIn(this.#obstacles.read)
+    const [latM, lonM] = perDegree(a[1])
+    const [dx, dy] = [(b[0] - a[0]) * lonM, (b[1] - a[1]) * latM]
+    const length = Math.hypot(dx, dy)
+    const parts = Math.max(1, Math.ceil(length / STRAIGHT_M))
+    for (let k = 0; k <= parts; k++) {
+      const p = [a[0] + ((b[0] - a[0]) * k) / parts, a[1] + ((b[1] - a[1]) * k) / parts]
+      for (const side of sides) if (onLand(p[0]! - (side * dy) / (length || 1) / lonM, p[1]! + (side * dx) / (length || 1) / latM) ?? unknown) return false
+    }
+    return !this.#walled(a, b)
+  }
+
+  /** The marks of the pairs a line turns right between. */
+  #pairsOn(line: [number, number][]): [number, number][] {
+    const marks = [...this.#obstacles.laterals.values()]
+    return marks.flatMap((m) => {
+      const near = line.some((p) => Math.abs(p[1] - m.place[1]) < 0.002 && distances([p, m.place])[1]! <= THROUGH.width / 2)
+      const other = near && oppositeOf(m, marks, THROUGH.width)
+      if (!other) return []
+      const middle: [number, number] = [(m.place[0] + other.place[0]) / 2, (m.place[1] + other.place[1]) / 2]
+      return line.some((p) => distances([p, middle])[1]! < 1) ? [m.place, other.place] : []
+    })
+  }
+
+  /** From places on a line to a `turn` no straight way leads to: round what lies between, as the search finds it; `by`: the corners between the two. */
+  #roundabout(places: { place: [number, number]; at: number; corner: boolean }[], turn: [number, number], costs: Costs): { place: [number, number]; at: number; corner: boolean; cost: number; by: [number, number][] }[] {
+    const { grid } = this.#router
+    return places.flatMap((p) => {
+      const [from, to] = [grid.cellAt(...p.place), grid.cellAt(...turn)]
+      const found = from >= 0 && to >= 0 && from !== to ? this.#router.search(from, to, costs) : null
+      if (!found || found.path.some((i) => i >= this.#router.cells)) return []
+      // which sets what to keep clear of for itself
+      const clear = this.#clear
+      const by = this.overWater({ onNet: false, ...found }, costs).slice(1, -1)
+      this.#clear = clear
+      this.#router.keep(costs)
+      // its last corners are cells right beside the turn
+      while (by.length && this.#legCost(by.at(-2) ?? p.place, turn, costs, Infinity)) by.pop()
+      let cost = 0
+      const line = [p.place, ...by, turn]
+      for (let i = 1; i < line.length; i++) {
+        const leg = this.#legCost(line[i - 1]!, line[i]!, costs, Infinity)
+        if (!leg) return []
+        cost += leg.cost + CORNER_M / grid.cellM
+      }
+      return [{ ...p, cost, by }]
+    })
+  }
+
   /** Piles, buoys for pleasure craft, cardinal marks, and red and green ones that are not a channel's own: a channel that is followed keeps clear of those. */
   #foreignMarks(): [number, number][] {
     const { channels, laterals, cardinals, piles, sport } = this.#obstacles
@@ -598,7 +719,7 @@ export class Drawing {
       const [dx, dy] = [(metres * 1.1) / lonM, (metres * 1.1) / latM]
       return p[0]! > west - dx && p[0]! < east + dx && p[1]! > south - dy && p[1]! < north + dy && nearestOn(a, b, p).off < metres
     }
-    for (const m of between.marks) if (within(m.place, m.clear)) return null
+    for (const m of between.marks) if (within(m.place, m.clear) && !this.#pair.some((p) => distances([p, m.place])[1]! < 1)) return null
     for (const place of this.#clear) if (within(place, CARDINAL_ROUND.channel)) return null
     if (this.#walled(a, b)) return null
     return { cost: sum, doubtful }
@@ -641,7 +762,9 @@ export class Drawing {
       out.push(...(b > a ? simplify(line.slice(a, b + 1), CANAL_LINE_M, (from, to, off) => straight(a + from, a + to, off)) : [line[a]!]))
       a = b
     }
-    return simplify(out, CANAL_LINE_M)
+    const few = simplify(out, CANAL_LINE_M)
+    // not past a berth on the net to its next point and back (Esbjerg's marina, owner, 2027-01-01)
+    return few.filter((p, k) => !(k > 0 && k < few.length - 1 && canal.has(key(p)) && nearestOn(few[k - 1]!, p, few[k + 1]!).off < CANAL_LINE_M))
   }
 
   /** The channel nearest to a place, and how far along it that is (m). */

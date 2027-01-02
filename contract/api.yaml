@@ -4491,6 +4491,11 @@ components:
             Where the line lies in ships' routes: the traffic lanes of a separation scheme with the zones between them, clearways, recommended and two-way routes, and deep-water routes: one for each crossed, in order along it; not for tracks (0.38).
             Lanes from OpenStreetMap, what they are from official data (so far for Dutch, British and French waters and the Baltic): none does not mean that there are none.
           items: { $ref: '#/components/schemas/RouteLanes' }
+        fairways:
+          type: array
+          description: >-
+            The fairways the line goes along for 500 m or more that OpenStreetMap has as an area with a name, in order along it; not for tracks (0.46). Most are mapped in the Netherlands.
+          items: { $ref: '#/components/schemas/RouteFairway' }
         depths: { $ref: '#/components/schemas/RouteDepths' }
 
     RouteSuggestionInput:
@@ -4651,6 +4656,21 @@ components:
             scheme: a traffic separation scheme; shipping: a clearway, recommended or two-way route, no scheme; deep: a deep-water route. null: lanes on
             OpenStreetMap that no official data tells more about.
         name: { type: [string, 'null'], description: "The scheme's name without \"TSS\" (\"Off Texel\"), or the route's as it follows \"Shipping route\" and \"Deep-water route\" (\"near IJmuiden\", 0.41); null: not known, or several meet there." }
+
+    RouteFairway:
+      type: object
+      required: [id, distance, length, position, line, name]
+      properties:
+        id: { type: string }
+        distance: { type: number, description: "m from the start along the line to where it begins" }
+        length: { type: number, description: "m of the line that lie in it, without gaps" }
+        position: { $ref: '#/components/schemas/Position', description: The middle of the stretch. }
+        line:
+          type: array
+          minItems: 2
+          description: The stretch's line, [longitude, latitude].
+          items: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
+        name: { type: string, description: 'As on the map: "Boontjes".' }
 
     RouteBreakwater:
       type: object

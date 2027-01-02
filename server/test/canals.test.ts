@@ -8,7 +8,7 @@ import { breakwatersAlong } from '../src/seamap/breakwaters.ts'
 import { landAlong } from '../src/seamap/land.ts'
 import { tilesAlong } from '../src/seamap/tiles.ts'
 import { overOtherWater } from '../src/seamap/other-water.ts'
-import { DRYING, LAND } from '../src/seascape/tiles.ts'
+import { DRYING, LAND, UNKNOWN } from '../src/seascape/tiles.ts'
 import { vectorTile, type Shape } from './helpers/shapes.ts'
 
 /** One search over open water and canals (0.34), on 256 × 256 cells of 46 m: two seas with land between, and what the tiles draw on it. */
@@ -108,6 +108,23 @@ describe('suggested routes through canals (0.34)', () => {
       expect(over.ys.length).toBeGreaterThan(20)
       expect(Math.max(...over.ys)).toBeLessThan(130)
     }
+  })
+
+  it('out of a canal at its end, not over the narrow bank between it and the sea (Clachnaharry, owner, 2027-01-02)', async () => {
+    const grid = seas()
+    // the sea goes on along the canal's southern bank, which is narrower than a cell; no depths are known right beside it
+    for (let y = 128; y < 200; y++) grid.depth.fill(y < 132 ? UNKNOWN : 1000, y * grid.width + (y < 129 ? 126 : 100), y * grid.width + 141)
+    const line = canal([95, 128.3], [110, 112], [125, 128.3], [155, 128.3])
+    // water of unknown depth right beside it is no short cut, even where the map shows no bank (2027-01-02)
+    const open = await go(grid, [line], { seamap: close(grid, [line]) })
+    expect(Math.min(...open.ys)).toBeLessThan(115)
+    const shapes = [line, box('land', [98, 128.7], [141, 128.95])]
+    const { status, ys } = await go(grid, [line], { seamap: close(grid, shapes) })
+    expect(status).toBe('ok')
+    expect(ys.length).toBeGreaterThan(20)
+    // along the canal, which bends to the north
+    expect(Math.min(...ys)).toBeLessThan(115)
+    expect(Math.max(...ys)).toBeLessThan(128.7)
   })
 
   it('a river drawn over a bank that falls dry, deep water right beside: by the deep water; where there is none, along the river (Hamford Water, 2026-12-28)', async () => {

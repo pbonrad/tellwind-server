@@ -1,7 +1,7 @@
 import FlatQueue from 'flatqueue'
 import type { Fairways } from './fairways.ts'
 import type { Lateral } from '../seamap/channels.ts'
-import { distances } from '../geo/line.ts'
+import { distances, nearestOn } from '../geo/line.ts'
 import { closed, distanceFrom, DOUBTFUL, type Grid } from './grid.ts'
 import { legOver } from './draw.ts'
 import { BAR } from './rules.ts'
@@ -61,6 +61,12 @@ export class Bars {
   *outside(): Generator<{ cell: number; on: boolean }> {
     for (const cell of this.#cells) if (!this.#fairways.holds(cell)) yield { cell, on: true }
     for (const cell of this.#near) if (!this.#fairways.holds(cell)) yield { cell, on: false }
+  }
+
+  /** Whether a mark at the open sea stands before the channel a line goes by, from there to its end inshore: a red or green one up to `before` (m) from it that the line passes within `past` (m). */
+  isBefore(mark: [number, number], line: [number, number][], marks: Lateral[], { before, past }: { before: number; past: number }): boolean {
+    if (!this.#seaward(this.#grid.cellAt(...mark))) return false
+    return marks.some((m) => m.at !== 'harbour' && distances([m.place, mark])[1]! <= before && line.some((b, k) => k > 0 && nearestOn(line[k - 1]!, b, m.place).off <= past))
   }
 
   /** The neighbours in the rows of marks of channels near the open sea. */

@@ -99,6 +99,7 @@ Moved out of CLAUDE.md. Tables, columns and the rules behind them. The hard inva
   0053 (release 0.33) adds `kind` land (where a planned route crosses land: `details {length, line}`, the position is its middle), pending again.
   `area` (0055, release 0.33): details {entry closed | limited, categories, length, line}, as `land`.
   `lanes` (0076, release 0.38): where a planned route lies in the traffic lanes of a separation scheme, one row for each scheme; details {length, line}, as `land`, pending again.
+  `fairway` (0085, 2027-01-02): the named fairways a planned route goes along; `name`, details {length (without gaps), line}, pending again.
   0077 (2026-12-30): `lanes` also for deep-water routes, with `name` (a scheme's, where sure) and details.route (scheme | shipping | deep | null = only OpenStreetMap knows it), pending again.
   `breakwater` (0059): one row where a planned route crosses one, `osm_id`, `name`, no details, pending again.
 - `route_depths` (migration 0052, release 0.33): a planned route's depths evenly along its line (`depths` cm at the lowest tide, NULL = not

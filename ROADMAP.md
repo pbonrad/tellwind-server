@@ -439,7 +439,7 @@ Planned for a later release, decided 2027-01-02. It replaces the plan of 2026-12
 **Step 3: the map without internet**
 - The plugin keeps map tiles on the Pi: those already viewed, and the area around the boat, the destination's route and the home harbour, fetched ahead while online. Nautical style only, size capped (500 MB by default).
 
-Still to be tested: the connection from a Tellwind server on the internet (before step 1 is built), a Wi-Fi without internet, and whether the iPad keeps the app after weeks without use.
+Still to be tested: the connection from a Tellwind server on the internet (with step 1, before its release), a Wi-Fi without internet, and whether the iPad keeps the app after weeks without use.
 
 ## Routes and course with Signal K - Release 0.26.0 (tellwind-server), 0.5.0 (signalk-tellwind)
 

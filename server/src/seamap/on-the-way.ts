@@ -143,6 +143,11 @@ export interface BreakwaterDto {
 /** What ships' route it is: null = lanes only OpenStreetMap knows. `name`: where it is sure. */
 export interface LanesDto extends LandDto, ShipRoute {}
 
+/** `length`: how much of the route lies in it. */
+export interface FairwayDto extends LandDto {
+  name: string
+}
+
 export interface AreaDto extends LandDto {
   name: string | null
   entry: Entry
@@ -169,6 +174,8 @@ export interface OnTheWayDto {
   areas?: AreaDto[]
   /** Routes only (0.38): the ships' routes it crosses, one entry for each. */
   lanes?: LanesDto[]
+  /** Routes only (2027-01-02): the fairways it goes along that have a name on the map. */
+  fairways?: FairwayDto[]
   /** Routes only (0.33); absent: DEPTHS_ENABLED=false. */
   depths?: RouteDepths
 }
@@ -183,7 +190,7 @@ export function verdictOf(d: Pick<BridgeDetails, 'clearance' | 'opens'>, airHeig
 interface Row {
   id: string
   owner_id: string
-  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land' | 'area' | 'breakwater' | 'lanes'
+  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land' | 'area' | 'breakwater' | 'lanes' | 'fairway'
   osm_id: string | null
   name: string | null
   lat: number
@@ -313,7 +320,7 @@ function rocksOf(rows: Row[], draft: number | null): RockDto[] {
   })
 }
 
-const landOf = (rows: Row[], kind: 'land' | 'area' | 'lanes' = 'land'): LandDto[] =>
+const landOf = (rows: Row[], kind: 'land' | 'area' | 'lanes' | 'fairway' = 'land'): LandDto[] =>
   rows
     .filter((r) => r.kind === kind)
     .map((r) => ({ id: r.id, distance: r.distance_m, length: r.details.length ?? 0, position: { latitude: r.lat, longitude: r.lon }, line: r.details.line ?? [] }))
@@ -321,6 +328,11 @@ const landOf = (rows: Row[], kind: 'land' | 'area' | 'lanes' = 'land'): LandDto[
 const lanesOf = (rows: Row[]): LanesDto[] => {
   const lanes = rows.filter((r) => r.kind === 'lanes')
   return landOf(rows, 'lanes').map((l, i) => ({ ...l, type: lanes[i]!.details.route ?? null, name: lanes[i]!.name }))
+}
+
+const fairwaysOf = (rows: Row[]): FairwayDto[] => {
+  const fairways = rows.filter((r) => r.kind === 'fairway')
+  return landOf(rows, 'fairway').map((f, i) => ({ ...f, name: fairways[i]!.name ?? '' }))
 }
 
 const breakwatersOf = (rows: Row[]): BreakwaterDto[] =>
@@ -362,7 +374,7 @@ export async function onTheWay(pool: Pool, routeId: string, boat: BoatSize): Pro
   const { rows } = await pool.query<{ checked: boolean }>('SELECT features_checked_at IS NOT NULL AS checked FROM planned_routes WHERE id = $1', [routeId])
   if (!rows[0]?.checked) return { status: 'pending', ...EMPTY }
   const all = await rowsOf(pool, 'route_features', [routeId])
-  return { ...dtoOf(all, boat.airHeight, await closuresFor(pool, all)), rocks: rocksOf(all, boat.draft), land: landOf(all), breakwaters: breakwatersOf(all), areas: areasOf(all), lanes: lanesOf(all) }
+  return { ...dtoOf(all, boat.airHeight, await closuresFor(pool, all)), rocks: rocksOf(all, boat.draft), land: landOf(all), breakwaters: breakwatersOf(all), areas: areasOf(all), lanes: lanesOf(all), fairways: fairwaysOf(all) }
 }
 
 /**
@@ -415,7 +427,7 @@ export async function drawnOnTheWay(pool: Pool, tiles: SeamapTiles, boatId: stri
       ORDER BY f.distance_m, f.id`,
     [boatId, JSON.stringify(found.rows.map((r, i) => ({ ...r, id: ids[i] })))],
   )
-  return { ...dtoOf(rows, boat.airHeight, await closuresFor(pool, rows)), rocks: rocksOf(rows, boat.draft), land: landOf(rows), breakwaters: breakwatersOf(rows), areas: areasOf(rows), lanes: lanesOf(rows) }
+  return { ...dtoOf(rows, boat.airHeight, await closuresFor(pool, rows)), rocks: rocksOf(rows, boat.draft), land: landOf(rows), breakwaters: breakwatersOf(rows), areas: areasOf(rows), lanes: lanesOf(rows), fairways: fairwaysOf(rows) }
 }
 
 /** The answer when bridges and locks are switched off: only the depths. */

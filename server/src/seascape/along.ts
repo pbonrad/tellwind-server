@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { mercatorLat, mercatorLon, mercatorX, mercatorY, tilesAlong, type Tile, type TileId } from '../geo/tiles.ts'
 import { besideBreakwaters } from '../seamap/breakwaters.ts'
-import { channelsIn, inChannels, inLegs, markedFairways } from '../seamap/channels.ts'
+import { channelsIn, inChannels, inLegs, markedFairways, shipsChannels } from '../seamap/channels.ts'
 import { SEAMAP_ZOOM } from '../seamap/tiles.ts'
 import { correctionFor, lowWaterAt, NO_CORRECTION, SOUNDED, Surveys, TIDELESS_M, type LowWater, type Survey } from './datum.ts'
 import { distances, LONGEST_LINE_M, part, perDegree } from '../geo/line.ts'
@@ -19,7 +19,7 @@ import { LOOKS, NONE } from '../soundings/soundings.ts'
  * survey's cells are wide, with the last bit of its slope (dropFeet). In canals, harbours and along quays such a survey has a slope from land to deep water that
  * is not there.
  * Between the red and green marks of a channel a coarse survey is not believed either (0.33, owner's decision 2026-12-24): it
- * shows the banks beside a narrow channel, not the channel. Too shallow or tight there counts as no depth known.
+ * shows the banks beside a narrow channel, not the channel. Too shallow or tight there counts as no depth known. Nor in a wider one kept for ships (`shipsChannels`).
  * Nor a fine survey where a fairway on the map and its marks agree and the survey shows the deep water beside them (0.36.0): an old
  * one of a channel that has moved. A bar that is shallow all around stays one, also between marks: they lead over tidal flats too.
  * Nor beside a lock or a bridge, nor at an end that lies in a harbour (owner, 2026-12-25): walls and gates make nearly every one look
@@ -223,7 +223,9 @@ export class Depths {
       this.#tiles.soundings(wanted, signal),
     ])
     const channels = channelsIn(seamap)
-    const between = channels.length ? inChannels(channels) : null
+    const ships = shipsChannels(seamap)
+    const [inMarks, inShips] = [inChannels(channels), inLegs(ships)]
+    const between = channels.length || ships.length ? (lon: number, lat: number) => inMarks(lon, lat) || inShips(lon, lat) : null
     const fairways = markedFairways(seamap)
     const marks = fairways.length ? inLegs(fairways) : null
     const bytes = new Map(depthTiles.map((t) => [`${t.x}/${t.y}`, t.data]))

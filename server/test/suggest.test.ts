@@ -8,7 +8,7 @@ import { fairwayCells } from '../src/seamap/fairway-areas.ts'
 import { tileSource } from '../src/seamap/tiles.ts'
 import { DRYING, LAND, UNKNOWN } from '../src/seascape/tiles.ts'
 import { distances, nearestOn } from '../src/geo/line.ts'
-import { vectorTile } from './helpers/shapes.ts'
+import { vectorTile, type Shape } from './helpers/shapes.ts'
 
 /** Suggested routes (0.33) on made-up waters of 256 × 256 cells of 46 m, 10 m deep unless drawn otherwise. */
 const water = (draw: (set: (x0: number, y0: number, x1: number, y1: number, depth: number) => void) => void): Grid => {
@@ -202,6 +202,26 @@ describe('suggested routes (0.33)', () => {
     }
   })
 
+  it('between a red and a cardinal mark close together where a recommended track leads through, else round the outside (Esbjerg, 2027-01-01)', async () => {
+    const grid = water(() => {})
+    const way = async (track: boolean) => {
+      const marks: Shape[] = [
+        { layer: 'seamark', type: 1, points: [at(grid, 128, 125)], properties: { type: 'buoy_lateral', category: 'port' } },
+        { layer: 'seamark', type: 1, points: [at(grid, 128, 132)], properties: { type: 'buoy_cardinal', category: 'north' } },
+        ...(track ? [{ layer: 'seamark', type: 2, points: [at(grid, 100, 128), at(grid, 156, 128)], properties: { type: 'recommended_track' } } satisfies Shape] : []),
+      ]
+      const { line } = (await go(grid, [20, 128], [235, 128], { seamap: async (ids) => ids.map((t) => vectorTile(marks, 14, t.x, t.y)) })).routes[0]!
+      const places = line.map((p) => grid.positionOf(...p))
+      const k = places.findIndex((p) => p.x >= 128)
+      const [a, b] = [places[k - 1]!, places[k]!]
+      return a.y + ((b.y - a.y) * (128 - a.x)) / (b.x - a.x)
+    }
+    expect(await way(false)).toBeLessThan(125)
+    const y = await way(true)
+    expect(y).toBeGreaterThan(125)
+    expect(y).toBeLessThan(131)
+  })
+
   it('a row of buoys for pleasure craft outside a fairway is not crossed out and back for a short cut (Buiten-IJ, 2026-12-28)', async () => {
     const grid = water(() => {})
     // a fairway of 300 m that bends to the north and back, with room for pleasure craft south of its green buoys
@@ -225,7 +245,8 @@ describe('suggested routes (0.33)', () => {
     }
     // the flatter one: along the row, it slipped round the outside of the buoy at the top
     for (const bend of [25, 14]) {
-      expect(await crossed(false, bend)).toBeGreaterThan(0)
+      // since 2027-01-02 the fairway's own marks keep it in already
+      expect(await crossed(false, bend)).toBe(0)
       expect(await crossed(true, bend)).toBe(0)
     }
   })
@@ -373,12 +394,13 @@ describe('suggested routes (0.33)', () => {
       set(30, 111, 42, 150, 600)
       set(0, 215, 255, 255, LAND)
     })
-    const over = async (grid: Grid, buoys = true, rows = [108, 118, 128, 138, 148, 158]) => {
+    const over = async (grid: Grid, buoys = true, rows = [108, 118, 128, 138, 148, 158], { safeWater, to = [110, 12] }: { safeWater?: [number, number]; to?: [number, number] } = {}) => {
       const pairs = rows.flatMap((y) => [['starboard', 32, y], ['port', 40, y]] as const)
       const marks = pairs.map(([category, x, y]) => ({ layer: 'seamark' as const, type: 1 as const, points: [at(grid, x, y)], properties: { type: 'buoy_lateral', category } }))
+      const before: Shape[] = safeWater ? [{ layer: 'seamark', type: 1, points: [at(grid, ...safeWater)], properties: { type: 'buoy_safe_water' } }] : []
       // every tile has all of them
-      const seamap = async (ids: { x: number; y: number }[]) => ids.map((t) => vectorTile(buoys ? marks : [], 14, t.x, t.y))
-      const { routes } = await go(grid, [110, 185], [110, 12], { seamap })
+      const seamap = async (ids: { x: number; y: number }[]) => ids.map((t) => vectorTile([...(buoys ? marks : []), ...before], 14, t.x, t.y))
+      const { routes } = await go(grid, [110, 185], to, { seamap })
       const { line } = routes[0]!
       return { bar: through(grid, line, grid.depth[130 * grid.width + 200]!), routes, line }
     }
@@ -413,6 +435,20 @@ describe('suggested routes (0.33)', () => {
       expect(await beside(92)).toBeLessThan(2)
       // about as much longer as the bar is wide
       expect(await beside(50)).toBeGreaterThan(35)
+    })
+
+    it('by way of the safe water mark before that channel, more than a kilometre off the line; not one before a channel it does not go by (Esbjerg, 2027-01-01)', async () => {
+      const rows = [108, 118, 128, 138, 148, 158]
+      const off = (grid: Grid, line: [number, number][], mark: [number, number]) => Math.min(...line.slice(1).map((p, k) => nearestOn(line[k]!, p, at(grid, ...mark)).off))
+      const grid = coast(2000)
+      const mark: [number, number] = [79, 56]
+      const to: [number, number] = [200, 12]
+      expect(off(grid, (await over(grid, true, rows, { to })).line, mark)).toBeGreaterThan(1000)
+      expect(off(grid, (await over(grid, true, rows, { safeWater: mark, to })).line, mark)).toBeLessThan(150)
+      // deep enough to go straight out, 3 km beside the buoys
+      const deep = coast(2000, 500)
+      const other: [number, number] = [86, 98]
+      expect((await over(deep, true, rows, { safeWater: other })).line).toEqual((await over(deep)).line)
     })
 
     it('straight over it with 3 m under the keel, without a buoyed channel, or on a lake', async () => {

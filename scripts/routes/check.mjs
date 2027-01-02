@@ -1,10 +1,10 @@
 /**
- * Suggested routes against known good ones (2026-12-25): `npm run check:routes [-- <name> …] [-- --accept]`. Every change of
+ * Suggested routes against known good ones (2026-12-25): `npm run check:routes [-- <name> …] [-- --quick] [-- --accept]`, `--quick`: twelve short ones with many marks, while working on a rule. Every change of
  * the search (server/src/routing/, server/src/seamap/) has to leave them as they are, or to change them for the better on
  * purpose: look at the line, then `--accept` it. Not in CI: it needs 60 MB of map and depth tiles, fetched once and kept in
  * `.route-check/` (gitignored), so that a change of the map changes nothing here. Public passages only, never the owner's.
  */
-import { availableParallelism } from 'node:os'
+import { availableParallelism, setPriority } from 'node:os'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
 import { all, CACHE, read, soundings, source } from './tiles.mjs'
@@ -164,14 +164,18 @@ function differences(was, is) {
   }))
 }
 
+const QUICK = ['schlei', 'stralsund-vitte', 'ketelmeer', 'amsterdam-markermeer', 'willemstad-moerdijk', 'harderwijk-elburg', 'uk-harwich-titchmarsh', 'ie-cork-kinsale', 'ameland-north', 'roompot', 'es-vigo-baiona', 'stavoren-sneek']
+
 if (!isMainThread) {
   parentPort.postMessage(await suggest(workerData))
 } else {
   const args = process.argv.slice(2).filter((a) => a !== '--')
+  // whatever else the computer does goes first
+  setPriority(10)
   const accept = args.includes('--accept')
   const known = Object.keys(read(new URL('routes.json', import.meta.url)))
   const asked = args.filter((a) => !a.startsWith('--'))
-  const names = asked.length ? asked : known
+  const names = asked.length ? asked : args.includes('--quick') ? QUICK : known
   const odd = names.find((n) => !known.includes(n))
   if (odd) throw new Error(`Unknown route ${odd}; known: ${known.join(', ')}`)
   mkdirSync(CACHE, { recursive: true })
@@ -208,8 +212,8 @@ if (!isMainThread) {
       console.log(`${diff.length ? '✗' : '✓'} ${name.padEnd(22)} ${seconds.toFixed(1).padStart(5)} s  ${result.status}, ${result.routes.map((r) => `${r.nm} nm, ${r.line.length} points`).join(' | ')}${result.routes.map((r) => (r.broken ? `\n    ! ${r.kind} breaks ${JSON.stringify(r.broken)}` : '')).join('')}${diff.map((d) => `\n    ${d}`).join('')}`)
     }
   }
-  // each takes up to 350 MB and a core: two stay free
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(6, availableParallelism() - 2)) }, next))
+  // each takes up to 350 MB and a core: half of them stay free
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(6, availableParallelism() >> 1)) }, next))
   console.log(`${names.length - changed} of ${names.length} as expected, ${total.toFixed(0)} s of searching`)
   // for a look at the lines before they are accepted
   writeFileSync(new URL('last.json', CACHE), JSON.stringify(done))

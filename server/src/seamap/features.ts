@@ -8,6 +8,7 @@ import { withTrackLock } from '../tracks/lock.ts'
 import { bridgeFromRegister, joinCarriageways, Listed, lockFromRegister, withRegister } from '../registers/merge.ts'
 import { objectsAlong } from '../registers/register.ts'
 import { breakwatersAlong } from './breakwaters.ts'
+import { fairwaysAlong } from './named-fairways.ts'
 import { landAlong } from './land.ts'
 import { overOtherWater } from './other-water.ts'
 import { restrictedAlong } from './restricted.ts'
@@ -517,7 +518,7 @@ export async function harboursAtEnds(pool: Pool, line: number[][], all: Candidat
 
 /** One row of `route_features` / `track_features`. */
 export interface FeatureRow {
-  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land' | 'area' | 'breakwater' | 'lanes'
+  kind: 'bridge' | 'lock' | 'harbour' | 'border' | 'rock' | 'land' | 'area' | 'breakwater' | 'lanes' | 'fairway'
   osmId: number | null
   name: string | null
   lon: number
@@ -580,7 +581,7 @@ function rocksOf(found: Found[]): Found[] {
 
 /**
  * What a line passes: its bridges and locks, the harbours at its ends, the borders it crosses and, for a planned
- * route (`planned`), the rocks near it, where it crosses land, breakwaters and restricted areas. Throws when tiles could not be fetched.
+ * route (`planned`), the rocks near it, where it crosses land, breakwaters and restricted areas, and the named fairways it goes along. Throws when tiles could not be fetched.
  */
 export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number[][], opts: { planned: boolean; signal?: AbortSignal | undefined }): Promise<{ rows: FeatureRow[]; counts: FeatureCounts }> {
   if (tooLong(line)) return { rows: [], counts: { bridges: 0, locks: 0, harbours: 0, borders: 0 } }
@@ -608,6 +609,7 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
   const land = opts.planned ? landAlong(line, fetched) : []
   const breakwaters = opts.planned ? breakwatersAlong(line, fetched) : []
   const areas = opts.planned ? restrictedAlong(line, fetched) : []
+  const fairways = opts.planned ? fairwaysAlong(line, fetched) : []
   let lanes: ReturnType<typeof withOfficial> = []
   if (opts.planned) {
     const official = await officialRoutes(pool, line)
@@ -621,6 +623,7 @@ export async function featuresAlong(pool: Pool, tiles: SeamapTiles, line: number
     ...breakwaters.map((b) => ({ kind: 'breakwater' as const, osmId: b.osmId, name: b.name, lon: b.position[0], lat: b.position[1], along: b.along, details: {} })),
     ...areas.map((a) => ({ kind: 'area' as const, osmId: a.osmId, name: a.name, lon: a.middle[0], lat: a.middle[1], along: a.from, details: { entry: a.entry, categories: a.categories, length: a.to - a.from, line: a.line } })),
     ...lanes.map((l) => ({ kind: 'lanes' as const, osmId: null, name: l.name, lon: l.middle[0], lat: l.middle[1], along: l.from, details: { length: l.to - l.from, line: l.line, route: l.type } })),
+    ...fairways.map((f) => ({ kind: 'fairway' as const, osmId: null, name: f.name, lon: f.middle[0], lat: f.middle[1], along: f.from, details: { length: f.length, line: f.line } })),
   ]
   return {
     rows,

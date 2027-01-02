@@ -305,6 +305,15 @@ describe('depths and rocks along a planned route (0.33)', () => {
     for (const title of ['Shipping route', 'Deep-water route', 'Traffic separation schemeOff Texel', 'Traffic separation scheme', 'Traffic lanes', 'Shipping routeNear IJmuiden', 'Deep-water routeBrown Ridge']) expect(text()).toContain(`${title}For 10.0 nm`)
   })
 
+  it('a fairway by its name and how long; no marker on the map, not beside the weather, nor under way', () => {
+    const data = { ...shoals([]), fairways: [{ id: '50', distance: 8000, length: 11853, position: at(53.1), line: [[5.3, 53], [5.31, 53]] as [number, number][], name: 'Boontjes' }] }
+    show(data, 'route')
+    expect(text()).toContain('BoontjesFairway · 6.4 nm')
+    expect(wayMarkers(data).find((m) => m.id === '50')).toMatchObject({ icon: 'fairway', tone: 'plain', marker: false })
+    expect(wayMarkers(data, undefined, true).some((m) => m.id === '50')).toBe(false)
+    expect(wayStillAhead(data, { length: 40_000, along: 0, reverse: false }).fairways).toBeUndefined()
+  })
+
   it('several rocks are one row with the nearest; one without a mapped depth says none', () => {
     show({ ...shoals([]), rocks: [{ ...rock, count: 4, depth: null }, { ...rock, id: '21', count: 2, types: ['rock', 'wreck'], depth: 0 }] }, 'route')
     expect(text()).toContain('4 rocksThe nearest 40 m from the line6.5 nm')

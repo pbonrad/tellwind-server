@@ -1,7 +1,7 @@
 import { distances } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
 import type { Listing } from '../registers/register.ts'
-import { cardinalsIn, wideFairwaysIn } from '../seamap/channels.ts'
+import { cardinalsIn, safeWaterIn, wideFairwaysIn } from '../seamap/channels.ts'
 import { fairwayCells } from '../seamap/fairway-areas.ts'
 import { schemesIn } from '../seamap/schemes.ts'
 import { WATERWAYS_ZOOM } from '../seamap/waterways.ts'
@@ -12,7 +12,8 @@ import { areaAround, depthGrid, type Area, type Grid } from './grid.ts'
 import { atHighWater } from './highwater.ts'
 import { closedOn, type Blocker, type Detour, type SuggestedRoute } from './route.ts'
 import { Router } from './router.ts'
-import { LASTS, MOST_BLOCKERS, RECOMMENDED, savesEnough, SHORTEST, THROUGH_RED } from './rules.ts'
+import { KEPT_IN_M, LASTS, MOST_BLOCKERS, RECOMMENDED, savesEnough, SHORTEST, THROUGH_RED, UNSURE_WAY } from './rules.ts'
+import { UNKNOWN } from '../seascape/tiles.ts'
 import { Schemes } from './schemes.ts'
 import { Search } from './search.ts'
 import { Steps } from './steps.ts'
@@ -140,7 +141,7 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, 
       return end !== null && cell === asked[end] ? ([from, to][end]!.slice(0, 2) as [number, number]) : grid.placeOf(cell)
     })
   const network = canals ? new Canals(router, canals, { airHeight: opts.airHeight ?? null, beam: opts.beam ?? null }, register, closing) : null
-  const search = new Search(router, opts, places, asked, network, cardinalsIn(canals ?? [], WATERWAYS_ZOOM), canals && wideFairwaysIn(canals, WATERWAYS_ZOOM), canals ? fairwayCells(canals, WATERWAYS_ZOOM, grid) : new Set())
+  const search = new Search(router, opts, places, asked, network, cardinalsIn(canals ?? [], WATERWAYS_ZOOM), canals && wideFairwaysIn(canals, WATERWAYS_ZOOM), canals ? fairwayCells(canals, WATERWAYS_ZOOM, grid) : new Set(), safeWaterIn(canals ?? [], WATERWAYS_ZOOM))
   await search.findChannels(from, to)
   // rather through shallow water than right past rocks or through an area with entry prohibited (sailor review, 2026-12-24: Stralsund to Vitte)
   for (const last of LASTS) {
@@ -151,6 +152,22 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, 
       if (typeof ends === 'string') continue
       const crossing = await search.route('recommended', ends, costs, last)
       if (!crossing) continue
+      if (costs === RECOMMENDED) {
+        // water of unknown depth is no better than water known to be shallow, away from marks (Amrum, La Rochelle)
+        const unsure = (line: [number, number][], which: (d: number) => boolean) => line.slice(1).reduce((sum, b, k) => {
+          const a = line[k]!, m = distances([a, b])[1]!, n = Math.max(1, Math.round(m / 30))
+          let c = 0
+          for (let i = 0; i < n; i++) { const cell = grid.cellAt(a[0] + ((b[0] - a[0]) * (i + 0.5)) / n, a[1] + ((b[1] - a[1]) * (i + 0.5)) / n); if (cell >= 0 && which(grid.depth[cell]!) && !router.channel[cell] && !router.marked[cell]) c++ }
+          return sum + (c / n) * m
+        }, 0)
+        const unknown = unsure(crossing.line, (d) => d === UNKNOWN) - (crossing.passed?.canals ?? 0)
+        if (unknown > UNSURE_WAY.most) {
+          const e = search.ends(THROUGH_RED, last)
+          const other = typeof e === 'string' ? null : await search.route('recommended', e, THROUGH_RED, last)
+          const all = other && unsure(other.line, (d) => d === UNKNOWN || d < opts.draft * 100)
+          if (other && (other.length < crossing.length * UNSURE_WAY.shorter || (all! < unknown / 2 && other.length < crossing.length * UNSURE_WAY.longer))) continue
+        }
+      }
       const steps = new Steps(search, ends, costs, last)
       const found = await steps.roundSchemes(crossing)
       if (found !== crossing) opts.sofar?.(found.line)
@@ -169,7 +186,9 @@ async function searchOn(grid: Grid, from: number[], to: number[], opts: OneWay, 
       // a skipper may cut across a bar, but it is not suggested, not as the shortest way either (owner, 2026-12-31)
       const short = shortest && !steps.overBarAgain(shortest, best) ? shortest : null
       if (short && best.length - short.length >= enough) {
-        const over = costs === RECOMMENDED ? await search.overSlope(short, best, last) : null
+        const slope = costs === RECOMMENDED ? await search.overSlope(short, best, last) : null
+        // nor does a shorter way over the edge of a bank leave a fairway (Conwy)
+        const over = slope && search.obstacles.inFairwaysM(slope.line) < search.obstacles.inFairwaysM(best.line) - KEPT_IN_M ? null : slope
         if (over) routes.splice(0, 1, { ...over, kind: 'short' }, { ...best, kind: 'round' })
         else routes.push(short)
       }

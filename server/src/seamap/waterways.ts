@@ -22,6 +22,9 @@ export const WATERWAYS_ZOOM = 11
 const JOIN_M = 150
 const MOST_JOINS = 4
 const WATER_DIRECTIONS = 16
+/** Straight on: up to so many of these to either side; and how much further out (in units of the plane). */
+const AHEAD = 2
+const FURTHER = [1, 2]
 /** In units of the plane. */
 const PAST_WEIR = 2.5
 /** A line's end is joined to open water up to this far (m): in a harbour or at a sea lock the depths often begin later (Caledonian Canal at Loch Oich, 290 m). */
@@ -31,6 +34,10 @@ const SAME_M = 7
 /** Land under a line for longer than this (m) closes it. */
 export const CULVERT_M = 25
 const STEP_M = 8
+/** The same over a bank between a canal and the sea. */
+const BANK_STEP_M = 3
+/** So much land (m) on the way out of a lock may be its gate. */
+const GATE_LAND_M = 10
 /** Drawn lines are not exact: land counts only where it lies this far to both sides too (m). */
 const BESIDE_M = 5
 /** Water is measured in steps of this size, up to `WIDEST_M` (m): wider canals all count the same. */
@@ -57,6 +64,10 @@ export interface Way {
   /** Which line of a tile it belongs to; −1: joins two. */
   line: number
   fairway: boolean
+  /** A join to open water from a place where the line itself goes on: over no land at all, not even a lock's gate (Clachnaharry and Corpach, owner, 2027-01-02: over the bank before the sea lock). */
+  aside?: true
+  /** A join to open water. */
+  toWater?: true
   /** Over land: null while not looked at. */
   land: boolean | null
   /** Of the water across it (m, at most `WIDEST_M`); null while not measured, or where the map says nothing. */
@@ -209,9 +220,9 @@ export class Waterways {
 
   /**
    * Closes the joins and lines that lead over land, where `onLand` knows (null: not known, nothing said). `inLock`: places
-   * in a lock, where land is a gate. Only the ways `among` (default: every join) are looked at, each once.
+   * in a lock, where land is a gate. `opening`: what opens land on the way to open water as well, a gate further on or a canal the map draws as a flow line only right beside (Loch Oich). Only the ways `among` (default: every join) are looked at, each once.
    */
-  check(onLand: (lon: number, lat: number) => boolean | null, inLock: (lon: number, lat: number) => boolean, among?: number[]): void {
+  check(onLand: (lon: number, lat: number) => boolean | null, inLock: (lon: number, lat: number) => boolean, among?: number[], opening: (lon: number, lat: number) => 'gate' | 'lead' | null = () => null): void {
     const { unit } = this.#plane
     const wanted = among ? among.map((k) => this.ways[k]!) : this.ways.filter((w) => w.line < 0)
     let run = 0
@@ -230,22 +241,30 @@ export class Waterways {
       const [p, q] = backwards ? [w.b, w.a] : [w.a, w.b]
       const [dx, dy] = [this.x[q]! - this.x[p]!, this.y[q]! - this.y[p]!]
       const size = Math.hypot(dx, dy) || 1
-      const parts = Math.max(1, Math.round(w.length / STEP_M))
+      const parts = Math.max(1, Math.round(w.length / (w.toWater ? BANK_STEP_M : STEP_M)))
       let known = true
       /** m of land on a join in all: in pieces, between gates, it is land as well. */
       let onJoin = 0
+      /** m of land on the way to open water, in a lock as well: all but its gate is the bank (Corpach, owner, 2027-01-02). */
+      let bank = 0
       for (let k = 0; k < parts; k++) {
         const [x, y] = [this.x[p]! + (dx * (k + 0.5)) / parts, this.y[p]! + (dy * (k + 0.5)) / parts]
         // a join is ours, not a line drawn a little off: along a shore it would hide behind the water beside it (Crinan)
         const lands = (w.line < 0 ? [0] : [0, BESIDE_M, -BESIDE_M]).map((d) => onLand(...this.#plane.place(x - ((dy / size) * d) / unit, y + ((dx / size) * d) / unit)))
         if (lands[0] === null) known = false
+        if (w.toWater && lands[0]) {
+          const opened = opening(...this.#plane.place(x, y))
+          // the gate at the canal's own end is behind the boat by then
+          const fromEnd = (w.length * (p === w.a ? k + 0.5 : parts - k - 0.5)) / parts
+          if (opened !== 'lead' && !(opened === 'gate' && fromEnd > GATE_M)) bank += w.length / parts
+        }
         if (lands.every((l) => l === true) && !inLock(...this.#plane.place(x, y))) {
           run += w.length / parts
           if (w.line < 0) onJoin += w.length / parts
           if (over.at(-1) !== w) over.push(w)
         } else end()
       }
-      if (onJoin > CULVERT_M) w.land = true
+      if (onJoin > CULVERT_M || (w.toWater && bank > (w.aside ? 0 : GATE_LAND_M))) w.land = true
       if (known) w.land ??= false
       last = w
     }
@@ -299,10 +318,10 @@ export class Waterways {
     }
   }
 
-  #way(a: number, b: number, line: number, fairway: boolean): void {
+  #way(a: number, b: number, line: number, fairway: boolean, more: Pick<Way, 'aside' | 'toWater'> = {}): void {
     if (a === b) return
     const length = Math.hypot(this.x[a]! - this.x[b]!, this.y[a]! - this.y[b]!) * this.#plane.unit
-    const way = this.ways.push({ a, b, length, line, fairway, land: null, width: null }) - 1
+    const way = this.ways.push({ a, b, length, line, fairway, land: null, width: null, ...more }) - 1
     this.at[a]!.push(way)
     this.at[b]!.push(way)
     const side = SQUARE_M / this.#plane.unit
@@ -334,6 +353,7 @@ export class Waterways {
       const p = { x: this.x[point]!, y: this.y[point]! }
       const own = this.ways[this.at[point]![0] ?? -1]
       if (!own) continue
+      const aside = this.at[point]!.filter((w) => this.ways[w]!.line >= 0).length > 1
       const back = own.a === point ? own.b : own.a
       const ahead = Math.atan2(p.y - this.y[back]!, p.x - this.x[back]!)
       for (let k = 0; k < WATER_DIRECTIONS; k++) {
@@ -341,7 +361,12 @@ export class Waterways {
         for (let off = isWater(p) ? PAST_WEIR : 0.5; off <= reach; off += 0.5) {
           const at = { x: p.x + Math.cos(angle) * off, y: p.y + Math.sin(angle) * off }
           if (!isWater(at)) continue
-          this.#way(point, this.#point(at), -1, false)
+          this.#way(point, this.#point(at), -1, false, { toWater: true, ...(aside && { aside }) })
+          // right before a sea lock the piers may close the way on from there: straight on also a little further out
+          for (const more of aside || (k > AHEAD && k < WATER_DIRECTIONS - AHEAD) ? [] : FURTHER) {
+            const on = { x: at.x + Math.cos(angle) * more, y: at.y + Math.sin(angle) * more }
+            if (isWater(on)) this.#way(point, this.#point(on), -1, false, { toWater: true })
+          }
           break
         }
       }

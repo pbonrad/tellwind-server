@@ -24,6 +24,8 @@ export class Search {
   readonly router: Router
   readonly obstacles: Obstacles
   readonly drawing: Drawing
+  /** The safe water marks of the whole area. */
+  readonly safeWater: [number, number][]
   readonly #opts: SearchOptions
   readonly #canals: Canals | null
   /** The places asked for, as cells. */
@@ -32,8 +34,9 @@ export class Search {
   /** A whole route is there: the lines of later searches are only tried. */
   #found = false
 
-  constructor(router: Router, opts: SearchOptions, places: (cells: number[]) => [number, number][], asked: [number, number], canals: Canals | null, marks: Cardinal[], fairways: WideLeg[] | null, inFairways: Set<number>) {
+  constructor(router: Router, opts: SearchOptions, places: (cells: number[]) => [number, number][], asked: [number, number], canals: Canals | null, marks: Cardinal[], fairways: WideLeg[] | null, inFairways: Set<number>, safeWater: [number, number][] = []) {
     this.router = router
+    this.safeWater = safeWater
     this.#opts = opts
     this.#places = places
     this.#asked = asked

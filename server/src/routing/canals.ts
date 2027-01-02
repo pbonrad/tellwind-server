@@ -131,6 +131,18 @@ export class Canals {
     }
   }
 
+  /** On which side of a shore at `p` the nearest canal runs, `n` to land: −1 before it, 1 beyond; 0: none within a cell. */
+  sideOf(p: P, { nx, ny }: { nx: number; ny: number }): number {
+    let best = { off: Infinity, side: 0 }
+    for (const { way, off } of this.net.near(p, this.#grid.cellM)) {
+      const w = this.net.ways[way]!
+      if (w.line < 0 || w.fairway || off >= best.off) continue
+      const m = this.#middle(way)
+      best = { off, side: Math.sign((m.x - p.x) * nx + (m.y - p.y) * ny) }
+    }
+    return best.side
+  }
+
   #middle(way: number): P {
     const { a, b } = this.net.ways[way]!
     return { x: (this.net.x[a]! + this.net.x[b]!) / 2, y: (this.net.y[a]! + this.net.y[b]!) / 2 }
@@ -156,9 +168,18 @@ export class Canals {
   /** Where the map's land does not close a line. */
   readonly #passable = (lon: number, lat: number): boolean => {
     if (this.#passages.inLock(lon, lat)) return true
+    return this.#onGate(lon, lat) || this.#onLead(lon, lat)
+  }
+
+  readonly #onGate = (lon: number, lat: number): boolean => {
     const p = this.#grid.positionOf(lon, lat)
-    const { cellM } = this.#grid
-    return this.#gates.some((g) => apart(g, p) * cellM <= GATE_M) || this.#leads.some(([a, b]) => beside(p, a, b) * cellM <= LEAD_M)
+    return this.#gates.some((g) => apart(g, p) * this.#grid.cellM <= GATE_M)
+  }
+
+  /** Right beside a canal drawn as a flow line only. */
+  readonly #onLead = (lon: number, lat: number): boolean => {
+    const p = this.#grid.positionOf(lon, lat)
+    return this.#leads.some(([a, b]) => beside(p, a, b) * this.#grid.cellM <= LEAD_M)
   }
 
   /** What tiles at zoom 14 say about the lines and bridges in them. */
@@ -186,7 +207,7 @@ export class Canals {
   /** Ways one after the other against the map's land: over it, or too narrow. */
   #compare(ways: number[]): void {
     const { net } = this
-    net.check(this.#onLand, this.#passable, ways)
+    net.check(this.#onLand, this.#passable, ways, (lon, lat) => (this.#onLead(lon, lat) ? 'lead' : this.#onGate(lon, lat) ? 'gate' : null))
     const least = (this.#boat.beam ?? BEAM_M) + WIDER_M
     const tall = (this.#boat.airHeight ?? 0) > TALL_M
     for (const way of ways) if (net.ways[way]!.width === null) net.measure(way, this.#onLand)

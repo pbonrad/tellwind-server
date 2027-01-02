@@ -61,7 +61,7 @@ test('draw a route, change it, save the change as a new one', async ({ page, bas
     await page.mouse.move(to.x, to.y, { steps: 6 })
     await page.mouse.up()
   }
-  const points = (n: number) => expect(page.getByRole('status').filter({ hasText: n === 1 ? '1 point' : `${n} points` })).toBeVisible()
+  const points = (n: number) => expect(page.locator('.editor-points > li')).toHaveCount(n)
   const save = page.getByRole('button', { name: 'Save', exact: true })
 
   try {
@@ -181,13 +181,13 @@ test('bridges and locks along the line while it is drawn', async ({ page, baseUR
     await expect(page.locator('.way-popup')).toHaveCount(0)
     await page.locator('.map-way-marker').click()
     await expect(page.locator('.way-popup')).toBeVisible()
-    await expect(page.getByRole('status').filter({ hasText: '3 points' })).toBeVisible()
+    await expect(page.locator('.editor-points > li')).toHaveCount(3)
     // ending north of the bridge nothing is on the way any more: only the note that depths need the boat's draft stays
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Point 3', exact: true }).focus()
     await page.keyboard.press('Enter')
     await page.keyboard.press('Delete')
-    await expect(page.getByRole('status').filter({ hasText: '2 points' })).toBeVisible()
+    await expect(page.locator('.editor-points > li')).toHaveCount(2)
     await expect(page.locator('.map-way-marker')).toHaveCount(0, { timeout: 10_000 })
     await expect(page.getByRole('region', { name: 'On the way' }).getByRole('listitem')).toHaveCount(0)
   } finally {
@@ -271,7 +271,7 @@ test('a route over land says so: on its page, in the list and while it is drawn'
     await page.getByRole('button', { name: 'Point 2', exact: true }).focus()
     await page.keyboard.press('Enter')
     await page.keyboard.press('Delete')
-    await expect(page.getByRole('status').filter({ hasText: '2 points' })).toBeVisible()
+    await expect(page.locator('.editor-points > li')).toHaveCount(2)
     await expect(said).toHaveCount(0, { timeout: 10_000 })
   } finally {
     await page.request.delete(`${api}/${id}`, { headers })
@@ -315,12 +315,12 @@ test('a route is suggested between two points, taken back with one undo, and sav
     await expect(page.locator('.editor-totals', { hasText: /nm · .*min$/ })).toBeVisible({ timeout: 30_000 })
     await expect(suggest).toHaveCount(0)
     const total = page.locator('.editor-totals')
-    await expect(total).not.toContainText('2 points')
+    await expect(page.locator('.editor-points > li')).not.toHaveCount(2)
     await page.getByRole('button', { name: 'Undo' }).click()
-    await expect(total).toContainText('2 points')
+    await expect(page.locator('.editor-points > li')).toHaveCount(2)
     await expect(suggest).toBeVisible()
     await page.getByRole('button', { name: 'Redo' }).click()
-    await expect(total).not.toContainText('2 points')
+    await expect(page.locator('.editor-points > li')).not.toHaveCount(2)
     // another way (2026-12-25): a point beside the line, moved there by hand, then the way through it
     const shot = async (name: string) => {
       if (process.env.DRAW_SHOT) await page.screenshot({ path: `${process.env.DRAW_SHOT}-${info.project.name}-${name}.png` })

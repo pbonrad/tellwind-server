@@ -5,6 +5,8 @@ import { distances } from '../src/geo/line.ts'
 import { mercatorX, mercatorY, type Tile } from '../src/geo/tiles.ts'
 import { upsertBoat } from '../src/keys.ts'
 import { emptyGrid, type Grid } from '../src/routing/grid.ts'
+import { Router } from '../src/routing/router.ts'
+import { Search } from '../src/routing/search.ts'
 import { suggestOn } from '../src/routing/suggest.ts'
 import { nearestOn } from '../src/geo/line.ts'
 import { alternatesIn, gatesIn } from '../src/seamap/channels.ts'
@@ -196,6 +198,40 @@ describe('restricted areas (0.33)', () => {
     expect(gatesIn(await tilesOf(pairs(450, 1500)))).toEqual([])
   })
 
+  it('pairs of marks open no prohibited area between them: round by deep water (off Amsterdam, 2027-01-02)', async () => {
+    const g = grid()
+    // a shoal right across but for its north, a marked channel through it, and an area with entry prohibited over the channel
+    g.coarse.fill(1)
+    for (let y = 15; y < g.height; y++) for (let x = 90; x < 170; x++) g.depth[y * g.width + x] = 150
+    const half = Math.round(75 / g.cellM), step = Math.round(400 / g.cellM)
+    const marks: Box[] = []
+    for (let x = 80, k = 1; x <= 180; x += step, k++) for (const [side, off] of [['port', -half], ['starboard', half]] as const) marks.push(box(g, x, 128 + off, x, 128 + off, { osm_id: k * 2 + (off > 0 ? 1 : 0), 'seamark:type': 'buoy_lateral', 'seamark:buoy_lateral:category': side }))
+    const through = await suggestOn(g, at(g, 20, 128), at(g, 235, 128), { draft: 1.9, seamap: serve(marks) })
+    const shut = { ...box(g, 120, 100, 135, 250, area('no_entry', 'safety', 1)), north: g.placeAt(120, 99.8)[1] }
+    const round = await suggestOn(g, at(g, 20, 128), at(g, 235, 128), { draft: 1.9, seamap: serve([...marks, shut]) })
+    if (!('routes' in through) || !('routes' in round)) throw new Error('no route')
+    // without the area along the marks, with it round
+    expect(Math.min(...through.routes.map((r) => distances(r.line).at(-1)! / g.cellM))).toBeLessThan(225)
+    const tiles = await tilesOf([...marks, shut])
+    expect(round.routes.flatMap((r) => restrictedAlong(r.line, tiles))).toEqual([])
+  })
+
+  it('a wide fairway makes the search cheaper only where the depths show too little: it draws no line to it across a lake (the Vrouwezand, 2027-01-02)', async () => {
+    // pairs 550 m wide, 780 m from one to the next; in the middle between two of them
+    const marked = async (depth: number) => {
+      const g = grid()
+      g.depth.fill(depth)
+      const marks: Box[] = []
+      for (let x = 40, k = 1; x <= 210; x += 17, k++) for (const [side, y] of [['port', 122], ['starboard', 134]] as const) marks.push(box(g, x, y, x, y, { osm_id: k * 2 + (y > 128 ? 1 : 0), 'seamark:type': 'buoy_lateral', 'seamark:buoy_lateral:category': side }))
+      const ends: [number, number] = [128 * g.width + 20, 128 * g.width + 235], router = new Router(g, 1.9)
+      const search = new Search(router, { draft: 1.9, seamap: serve(marks) } as never, (cells) => cells.map((c) => g.placeOf(c)), ends, null, [], null, new Set())
+      await search.findChannels(g.placeOf(ends[0]), g.placeOf(ends[1]))
+      return Boolean(router.marked[128 * g.width + 82])
+    }
+    expect(await marked(150)).toBe(true)
+    expect(await marked(1000)).toBe(false)
+  })
+
   it('a way out of a prohibited area, or through one that closes all of the water, rather than none', async () => {
     const g = grid()
     expect(await go([box(g, 10, 110, 40, 150, area('no_entry', 'safety', 1))])).toMatchObject({ status: 'ok' })
@@ -216,7 +252,7 @@ describe('restricted areas (0.33)', () => {
     expect(inside.map((a) => a.osmId)).toEqual([1])
   })
 
-  it('marks by turns along a mapped line lead between them where the survey is coarse, not where it is fine (Højestene Løb, the Markermeer)', async () => {
+  it('marks by turns along a mapped line lead between them, where the survey is coarse and, since they count more than it (owner, 2027-01-02), where it is fine (Højestene Løb)', async () => {
     const g = grid()
     // from west to east, port to the north: 60 m beside the line, 450 m from one to the next
     const step = Math.round(450 / g.cellM)
@@ -244,7 +280,7 @@ describe('restricted areas (0.33)', () => {
       }).length
     }
     expect(await wrong(1)).toBe(0)
-    expect(await wrong(0)).toBeGreaterThan(0)
+    expect(await wrong(0)).toBe(0)
   })
 
   it('rather through a little shallow water than through a prohibited area (sailor review: Stralsund to Vitte)', async () => {

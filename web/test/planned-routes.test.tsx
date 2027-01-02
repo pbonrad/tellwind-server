@@ -616,7 +616,9 @@ describe('suggested routes (0.33)', () => {
     expect(calls.filter((c) => c.path.endsWith('/suggest')).map((c) => c.body)).toEqual(Array(2).fill({ from: { longitude: 10.2, latitude: 54.35 }, to: { longitude: 10.2, latitude: 54.85 } }))
     expect(map.props!.edit!.suggested).toBe(1)
     expect(map.props!.edit!.others).toEqual([])
-    // no general words about suggestions (owner, 2026-12-27)
+    // the one general word about suggestions (owner, 2027-01-02)
+    expect(screen.getByText(/Created automatically and may be wrong/)).toBeInTheDocument()
+    expect(screen.queryByText(/falls dry/)).toBeNull()
     expect(screen.queryByText(/Suggested for|Details/)).toBeNull()
     expect(screen.queryByRole('group', { name: 'Suggested routes' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Suggest a route' })).toBeNull()
@@ -626,6 +628,13 @@ describe('suggested routes (0.33)', () => {
     // taken back: not asked again by itself
     await new Promise((resolve) => setTimeout(resolve, 600))
     expect(points()).toHaveLength(2)
+  })
+
+  it('says that part of it falls dry where only the tide makes it passable (owner, 2027-01-02)', async () => {
+    draft = 1.9
+    const dry = { id: 'tide:1', kind: 'tide', distance: 9000, length: 800, depth: -0.4, usual: 0.2, tide: 2.3, position: { latitude: 54.5, longitude: 10.4 }, line: [[10.4, 54.5], [10.39, 54.51]] }
+    await draw([answer({ routes: [{ ...recommended, depths: { ...depths(0), stretches: [dry], tide: 2.3 } }] })])
+    expect(await screen.findByText(/Part of it falls dry at the lowest tide/, {}, { timeout: 3000 })).toBeInTheDocument()
   })
 
   it('a long passage: the step in words, the seconds, and the boat as far as parts are done (owner, 2026-12-31)', async () => {
@@ -975,7 +984,7 @@ describe('suggested routes (0.33)', () => {
   it('says what is not as asked: moved ends, too shallow, rocks', async () => {
     draft = 1.9
     await draw([answer({ status: 'shallow', routes: [{ ...recommended, clearOfRocks: null }], moved: { start: 46, end: 2037 } })])
-    expect((await screen.findByText(/No way is deep enough/)).parentElement).toHaveTextContent(/Ends 1.1 nm before your last point.*Rocks could not be checked/)
+    expect((await screen.findByText(/It crosses water that is too shallow/)).parentElement).toHaveTextContent(/Ends 1.1 nm before your last point.*Rocks could not be checked/)
     expect(screen.queryByText(/^Starts/)).toBeNull()
   })
 

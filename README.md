@@ -72,7 +72,7 @@ trips, look back with statistics, and export them as a readable logbook.
   The waves button on the map hides tide gauges and arrows, for a clear view of the seamarks.
 - **Suggested routes** (switched off by default): pick a start and an end, and Tellwind suggests a way for the boat's draft at the
   lowest tide: off land, rocks, wind farms and prohibited areas, on the right side of cardinal marks, through marked channels.
-  One line, or two to choose from. It goes through locks and canals and under bridges the boat fits or that open. A harbour too shallow at the lowest tide is reached at high water, and it says how much tide that needs. A first draft to change and check on a chart.
+  One line, or two to choose from. It goes through locks and canals and under bridges the boat fits or that open. A harbour too shallow at the lowest tide is reached at high water, and it says how much tide that needs. **It can be wrong:** only a first draft, to check in every part on a chart and to change, before you sail it.
 - **Bridges and locks along a route:** every bridge and lock near a planned route from
   OpenStreetMap, as markers on the route's map and a list in route order, with each bridge's
   clearance checked against the boat's air height (fits, must open with its VHF channel, or too low).
@@ -655,7 +655,7 @@ Good to know:
   400 nm, is worked out in parts and joined to one route: that takes a minute or more, the first time in an area a few.
   While it works, a small boat over the map shows how far it is, with the step in words ("Crossing the English Channel…"), the time so far and *Stop*, and a rough way is on the map after a few seconds,
   pale and dashed: it gets more exact while it is worked out, may still cut a corner of land or lead elsewhere, and cannot be saved. The finished line
-  goes into the drawing, to change, save or undo; a shorter way, where one saves 3 nm and a fifth, is grey on the map, a click takes it.
+  goes into the drawing, to change, save or undo. **Do not trust it unseen:** it may miss buoys or take the wrong side of one, and bridges may be missing on the map. Check every part on a chart. Where it falls dry at the lowest tide it says so; a shorter way, where one saves 3 nm and a fifth, is grey on the map, a click takes it.
   *Calculate again* on a route's page, or beside Undo and Redo while changing it, suggests a new line between its start and end; the old one stays until you save.
   - **Another start or end:** drag it to its new place. The part beside it is worked out again by itself, further back the further you moved it; the rest of the line, points to pass and points set by hand stay. Undo takes the new part back.
   - **Another way:** drag the line to where you want to pass. That moves only this point, and nothing is calculated. Then tap the ring beside it,
@@ -824,6 +824,7 @@ Good to know:
   on land and, at sea, the internal waters and territorial seas of
   [Marine Regions](https://www.marineregions.org) (Flanders Marine Institute, CC BY 4.0), simplified;
   further out a position belongs to no country. Not for navigation, and no legal statement.
+  It also lists the fairways a route goes along, with how far: *Boontjes, Fairway · 6.4 nm*. Only those with a name on the map, most of them in the Netherlands.
 - **Depths and rocks on the way:** the same tab lists where a planned route is *Too shallow* (less water than the
   boat's draft at the lowest tide) or *Tight* (less than half a metre more than that, plus how far the depth may be off), with the
   least depth, and marks these stretches on the route's line: red dashes and orange. *Tight* does not say that

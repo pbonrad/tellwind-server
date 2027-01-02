@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createPool, type Pool } from '../src/db.ts'
 import { distances } from '../src/geo/line.ts'
 import { suggestRoutes } from '../src/routing/suggest.ts'
-import { cardinalsIn, channelsBetween, channelsIn, inChannels, type Channel } from '../src/seamap/channels.ts'
+import { cardinalsIn, channelsBetween, channelsIn, inChannels, shipsChannels, type Channel } from '../src/seamap/channels.ts'
 import { SeamapTiles, tileSource, tilesAlong } from '../src/seamap/tiles.ts'
 import { Depths, stretches, type GetSeamap } from '../src/seascape/along.ts'
 import { SeascapeTiles } from '../src/seascape/tiles.ts'
@@ -140,6 +140,20 @@ describe('off Marstal, on the real tiles', () => {
     expect(await kinds(channel)).toEqual([])
     expect(await noDepth(channel)).toBeGreaterThan(300)
     expect(stretches(await new Depths(tiles).along(channel), 1.83).stretches.map((s) => s.kind)).toContain('shallow')
+  })
+
+  it('nor is a coarse survey believed in a wide channel for ships, with a fairway and a recommended track through its pairs of buoys (Esbjerg, 2027-01-01)', async () => {
+    const [from, to] = [[10.528, 54.8555], [10.528, 54.8625]] as [[number, number], [number, number]]
+    const shapes = (wide: number, lines: ('fairway' | 'track')[]): Shape[] => [
+      ...[0, 1, 2].flatMap((k) => (['port', 'starboard'] as const).map((category, side): Shape => ({ layer: 'seamark', type: 1, points: [[from[0] + ((side ? 1 : -1) * wide) / 2 / KX, from[1] + ((to[1] - from[1]) * k) / 2]], properties: { type: 'buoy_lateral', category } }))),
+      ...lines.map((l): Shape => (l === 'fairway' ? { layer: 'waterway', type: 2, points: [from, to], properties: { category: 'fairway' } } : { layer: 'seamark', type: 2, points: [from, to], properties: { type: 'recommended_track' } })),
+    ]
+    const map = (...of: Parameters<typeof shapes>): GetSeamap => async (ids) => ids.map((t) => vectorTile(shapes(...of), 14, t.x, t.y))
+    expect(await kinds([from, to], map(400, []))).toContain('shallow')
+    expect(await kinds([from, to], map(400, ['fairway', 'track']))).toEqual([])
+    // one of the two lines alone says too little; still wider such a survey would show the channel
+    for (const few of [map(400, ['fairway']), map(400, ['track']), map(700, ['fairway', 'track'])]) expect(await kinds([from, to], few)).toContain('shallow')
+    expect(shipsChannels([])).toEqual([])
   })
 
   it('marks and a fairway on the map that agree, the deep water beside them in the survey: that has moved, no depth known; a bar shallow all around stays one', async () => {

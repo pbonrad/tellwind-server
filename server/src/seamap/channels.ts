@@ -18,6 +18,10 @@ export interface Channel {
   line: [number, number][]
   /** From the line to the marks (m), for each of its legs. */
   half: number[]
+  /** Where it leads on to at either end, if not by its first and last leg. */
+  ends?: { from: [number, number]; to: [number, number]; half: number }[]
+  /** For each of its legs the two marks of a colour beside it. */
+  sides?: [Lateral, Lateral][]
   /** Its marks, and how far a line has to keep from each (m). */
   marks: { place: [number, number]; clear: number }[]
 }
@@ -75,6 +79,12 @@ function sideOf(p: Record<string, unknown>): 'port' | 'starboard' | null {
   const painted = red === green ? null : red ? 'port' : 'starboard'
   if (!category) return painted
   const side = SIDES[String(category)] ?? null
+  // a category against both paint and shape is a slip of the map's: a cone is to starboard and a can to port all over the world, whatever the colours
+  const shape = String(p[`seamark:${type}:shape`] ?? p.shape ?? '')
+  const formed = shape === 'conical' ? 'starboard' : shape === 'can' ? 'port' : null
+  if ((category === 'port' || category === 'starboard') && painted && formed === painted && painted !== side) return painted
+  // where two channels part a mark has both colours: one of a single colour is a plain one
+  if (String(category).startsWith('preferred_') && painted && (formed ?? painted) === painted) return painted
   return RIVER.test(String(category)) && painted && painted !== side ? null : side
 }
 
@@ -102,10 +112,16 @@ export function cardinalsIn(tiles: Tile[], zoom = SEAMAP_ZOOM): Cardinal[] {
 
 /** The red and green marks in these tiles. */
 export function lateralsIn(tiles: Tile[], zoom = SEAMAP_ZOOM): Lateral[] {
-  const marks = marksIn(tiles, zoom)
-  const like = (category: RegExp) => new Set(pointsIn(tiles, (type, p) => /_lateral$/.test(type) && category.test(String(p[`seamark:${type}:category`] ?? p[`${type}:category`] ?? p.category)), zoom).map(String))
-  const [harbours, junctions] = [like(/^harbour_/), like(/^preferred_/)]
-  return (['port', 'starboard'] as const).flatMap((side) => marks[side].map((place) => ({ side, place, ...(harbours.has(String(place)) ? { at: 'harbour' as const } : junctions.has(String(place)) ? { at: 'junction' as const } : {}) })))
+  const found = { port: new Map<string, Lateral>(), starboard: new Map<string, Lateral>() }
+  for (const { type, p, place } of seamarks(tiles, zoom)) {
+    const side = sideOf(p)
+    if (!side) continue
+    const category = String(p[`seamark:${type}:category`] ?? p[`${type}:category`] ?? p.category)
+    const at = category.startsWith('harbour_') ? 'harbour' : category.startsWith('preferred_') && /red.*green|green.*red/.test(String(p[`seamark:${type}:colour`] ?? p.color ?? 'red green')) ? 'junction' : null
+    const name = p.name ?? p['seamark:name'], series = seriesOf(name), names = namesOf(name)
+    found[side].set(keyOf(place), { side, place, ...(at && { at }), ...(series && { series }), ...(names.length && { names }), ...(/\d[a-z]?\s*\D+\s*\d/i.test(String(p.name ?? p['seamark:name'] ?? '')) && { joint: true }) })
+  }
+  return [...found.port.values(), ...found.starboard.values()]
 }
 
 export interface Lateral {
@@ -113,6 +129,35 @@ export interface Lateral {
   place: [number, number]
   /** At a harbour's entrance; where two channels part, for the other one a mark of the other side. */
   at?: 'harbour' | 'junction'
+  /** Of two fairways, by its name. */
+  joint?: true
+  /** Which fairway it belongs to and where it stands there, by its name (owner, 2027-01-02). */
+  series?: Series
+  /** All the fairways it names: "LD 8/G 2" stands where G leaves LD. */
+  names?: Series[]
+}
+
+export interface Series {
+  /** The letters all of a fairway's marks share, none where they have numbers only. */
+  of: string
+  /** Counts up along the fairway. */
+  number: number
+}
+
+/** "BO 12" is number 12 of the Boontjes, "D1" number 1 of the Dovetief, "13a" follows 13. Nothing of a name without a number, or with two ("VM 92-AQ 1": where two fairways meet). */
+export function seriesOf(name: unknown): Series | null {
+  const found = /^(\D*?)(\d{1,3})\s*([a-z]?)$/i.exec(String(name ?? '').trim())
+  if (!found) return null
+  const letters = found[1]!.toUpperCase().replace(/[^\p{L}]/gu, '')
+  return { of: /^(NO|NR)$/.test(letters) ? '' : letters, number: Number(found[2]) + (found[3] ? (found[3].toLowerCase().charCodeAt(0) - 96) / 100 : 0) }
+}
+
+/** Every fairway in a mark's name, with its number there; only those with letters. */
+export function namesOf(name: unknown): Series[] {
+  return String(name ?? '').split(/[/,;]|\s-\s|(?<=\d[a-z]?)\s*[-–]\s*(?=\p{L})/iu).flatMap((part) => {
+    const s = seriesOf(part)
+    return s?.of ? [s] : []
+  })
 }
 
 /** The mark of the other colour across the channel; null: none near enough. */
@@ -123,52 +168,44 @@ export function oppositeOf(mark: Lateral, among: Lateral[], most = WIDEST_M): La
 }
 
 /** The safe water marks in these tiles (red and white): the entrance or the middle of a channel. */
-export const safeWaterIn = (tiles: Tile[]): [number, number][] => pointsIn(tiles, (type) => /^(buoy|beacon)_safe_water$/.test(type))
+export const safeWaterIn = (tiles: Tile[], zoom = SEAMAP_ZOOM): [number, number][] => pointsIn(tiles, (type) => /^(buoy|beacon)_safe_water$/.test(type), zoom)
 
 /** The isolated danger marks in these tiles (black and red): each stands on or right beside what it marks, with deep water all round. */
 export const isolatedIn = (tiles: Tile[]): [number, number][] => pointsIn(tiles, (type) => /^(buoy|beacon)_isolated_danger$/.test(type))
 
 /** The places of such marks. */
 function pointsIn(tiles: Tile[], is: (type: string, p: Record<string, unknown>) => boolean, zoom = SEAMAP_ZOOM): [number, number][] {
-  const found = new Map<string, [number, number]>()
+  return [...new Map(seamarks(tiles, zoom).filter(({ type, p }) => is(type, p)).map(({ place }) => [keyOf(place), place])).values()]
+}
+
+const keyOf = ([lon, lat]: [number, number]) => `${lon.toFixed(5)},${lat.toFixed(5)}`
+
+/** The seamarks that are points; one near a tile's edge is in both. */
+function seamarks(tiles: Tile[], zoom: number): { type: string; p: Record<string, unknown>; place: [number, number] }[] {
+  const found: { type: string; p: Record<string, unknown>; place: [number, number] }[] = []
   for (const t of tiles) {
     if (!t.data) continue
     try {
       const layer = new VectorTile(new PbfReader(t.data)).layers.seamark
       for (let i = 0; layer && i < layer.length; i++) {
         const f = layer.feature(i)
-        if (f.type !== 1 || !is(String(f.properties['seamark:type'] ?? f.properties.type), f.properties)) continue
+        const type = String(f.properties['seamark:type'] ?? f.properties.type)
+        if (f.type !== 1 || !/^(buoy|beacon)_/.test(type)) continue
         const { geometry } = f.toGeoJSON(t.x, t.y, zoom)
-        if (geometry.type !== 'Point') continue
-        const [lon, lat] = geometry.coordinates as [number, number]
-        found.set(`${lon.toFixed(5)},${lat.toFixed(5)}`, [lon, lat])
+        if (geometry.type === 'Point') found.push({ type, p: f.properties, place: geometry.coordinates as [number, number] })
       }
     } catch {
       // a tile that cannot be read says nothing
     }
   }
-  return [...found.values()]
+  return found
 }
 
 function marksIn(tiles: Tile[], zoom = SEAMAP_ZOOM): Record<Side, [number, number][]> {
   const found: Record<Side, Map<string, [number, number]>> = { port: new Map(), starboard: new Map(), north: new Map(), east: new Map(), south: new Map(), west: new Map() }
-  for (const t of tiles) {
-    if (!t.data) continue
-    try {
-      const layer = new VectorTile(new PbfReader(t.data)).layers.seamark
-      for (let i = 0; layer && i < layer.length; i++) {
-        const f = layer.feature(i)
-        const side = f.type === 1 ? (sideOf(f.properties) ?? cardinalOf(f.properties)) : null
-        if (!side) continue
-        const { geometry } = f.toGeoJSON(t.x, t.y, zoom)
-        if (geometry.type !== 'Point') continue
-        const [lon, lat] = geometry.coordinates as [number, number]
-        // one near a tile's edge is in both
-        found[side].set(`${lon.toFixed(5)},${lat.toFixed(5)}`, [lon, lat])
-      }
-    } catch {
-      // a tile that cannot be read says nothing
-    }
+  for (const { p, place } of seamarks(tiles, zoom)) {
+    const side = sideOf(p) ?? cardinalOf(p)
+    if (side) found[side].set(keyOf(place), place)
   }
   return Object.fromEntries(Object.entries(found).map(([side, marks]) => [side, [...marks.values()]])) as Record<Side, [number, number][]>
 }
@@ -497,13 +534,29 @@ export function markedFairways(tiles: Tile[], zoom = SEAMAP_ZOOM): MarkedLeg[] {
   const channels = channelsBetween(port, starboard, landIn(zoom === SEAMAP_ZOOM ? tiles : []))
   const legs: MarkedLeg[] = [...channels.flatMap((c) => c.half.map((half, k) => ({ a: c.line[k]!, b: c.line[k + 1]!, half }))), ...gatesIn(tiles, false, zoom)]
   if (!legs.length) return []
-  const fairways = fairwaysIn(tiles, zoom)
-  return legs.filter(({ a, b, half }) => {
+  return legs.filter(holding(fairwaysIn(tiles, zoom)))
+}
+
+/** Whether one of these lines on the map runs through the middle of a leg between marks. */
+function holding(lines: [[number, number], [number, number]][]): (leg: MarkedLeg) => boolean {
+  return ({ a, b, half }) => {
     const at = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
     const [latM, lonM] = perDegree(at[1]!)
     const [dx, dy] = [half / lonM, half / latM]
-    return fairways.some(([p, q]) => Math.min(p[0], q[0]) <= at[0]! + dx && Math.max(p[0], q[0]) >= at[0]! - dx && Math.min(p[1], q[1]) <= at[1]! + dy && Math.max(p[1], q[1]) >= at[1]! - dy && nearestOn(p, q, at).off <= half)
-  })
+    return lines.some(([p, q]) => Math.min(p[0], q[0]) <= at[0]! + dx && Math.max(p[0], q[0]) >= at[0]! - dx && Math.min(p[1], q[1]) <= at[1]! + dy && Math.max(p[1], q[1]) >= at[1]! - dy && nearestOn(p, q, at).off <= half)
+  }
+}
+
+/** Wider than a channel, but no wider than this (m), between pairs of marks. */
+const SHIPS_M = 500
+
+/**
+ * Channels kept for ships, wider than `WIDEST_M`: pairs of marks with a fairway and a recommended track on the map through them (Grådyb to Esbjerg, 2027-01-01: dredged to 12.8 m, a bar with 1.8 m
+ * right across it in a coarse survey). Marks and fairway alone would not do: they lead over real bars as well.
+ */
+export function shipsChannels(tiles: Tile[]): MarkedLeg[] {
+  const gates = gatesIn(tiles, true).filter(({ half }) => half <= SHIPS_M / 2)
+  return gates.length ? gates.filter(holding(fairwaysIn(tiles, SEAMAP_ZOOM))).filter(holding(tracksIn(tiles))) : []
 }
 
 /** The legs of the recommended tracks on the map. */

@@ -1,7 +1,8 @@
-import { distances, nearestOn } from '../geo/line.ts'
+import { distances, nearestOn, perDegree } from '../geo/line.ts'
 import { mercatorLat, mercatorLon, type Tile } from '../geo/tiles.ts'
+import { betweenMarks, linked, namedLegs, numberedLegs, wingsOf, type Between, type NamedLeg } from '../seamap/between.ts'
 import { breakwatersIn } from '../seamap/breakwaters.ts'
-import { alternatesIn, cardinalsIn, channelsIn, gatesIn, isolatedIn, lateralsIn, oppositeOf, wideFairwaysIn, type Cardinal, type Channel, type Lateral, tracksIn } from '../seamap/channels.ts'
+import { alternatesIn, cardinalsIn, gatesIn, isolatedIn, lateralsIn, oppositeOf, wideFairwaysIn, type Cardinal, type Channel, type Lateral, tracksIn } from '../seamap/channels.ts'
 import { decodeTile, type RockDetails } from '../seamap/features.ts'
 import { landEdgesIn, landIn } from '../seamap/land.ts'
 import { ROCK_SPARE_M } from '../seamap/on-the-way.ts'
@@ -16,9 +17,10 @@ import type { Canals } from './canals.ts'
 import { Fairways, type WideLeg } from './fairways.ts'
 import { closed as shut } from './grid.ts'
 import { Lanes } from './lanes.ts'
+import type { Road, Row } from './network.ts'
 import type { Router } from './router.ts'
 import { Reasons } from './reasons.ts'
-import { AHEAD_M, BESIDE_CHANNEL_M, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, MARK_ROW, MARK_SIDE, MIDDLE, MOST_AREA_TILES, type OVER_BAR, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
+import { AHEAD_M, BESIDE_CHANNEL_M, CARDINAL_FACTOR, CARDINAL_ROUND, CARDINAL_SIDE_M, CHANNEL_HALF_M, MARK_ROW, MARK_SIDE, NAMED_GAP_M, ODD_MARK, MIDDLE, MOST_AREA_TILES, type OVER_BAR, ROOM_M, STRUCTURE_M, THIN_LAND, type Costs } from './rules.ts'
 import { insideShoals } from './shoals.ts'
 import type { Behind } from './sides.ts'
 
@@ -84,11 +86,12 @@ export class Obstacles {
   readonly #reasons: Reasons
   /** The recommended tracks on the map. */
   tracks: [[number, number], [number, number]][] = []
+  #onTracks: { of: number; cells: Set<number> } | null = null
   /** Replaced, never changed, once the tiles show others. */
   channels: Channel[] = []
   #ahead: { channels: Channel[]; cells: Set<number> } | null = null
   /** From gate to gate, where marks stand too far apart for a channel, and between those that stand by turns. */
-  #gates: (ReturnType<typeof gatesIn>[number] & { byTurns?: boolean })[] = []
+  #gates: (ReturnType<typeof gatesIn>[number] & { byTurns?: boolean; tri?: boolean; edge?: [Lateral, Lateral] })[] = []
   /** The wide ones, too wide for a channel. */
   readonly fairways: Fairways
   /** Those of the whole area are known from the start. */
@@ -123,7 +126,7 @@ export class Obstacles {
 
   /** Whether a mark is one of a pair in a row of gates. */
   inGate({ place }: Lateral): boolean {
-    return this.#gates.some(({ a, b, half, byTurns }) => !byTurns && [a, b].some((gate) => distances([gate, place])[1]! <= half + MARK_SIDE.beside))
+    return this.#gates.some(({ a, b, half, byTurns, tri }) => !byTurns && !tri && [a, b].some((gate) => distances([gate, place])[1]! <= half + MARK_SIDE.beside))
   }
 
   /** How many marks and structures are known. */
@@ -147,12 +150,19 @@ export class Obstacles {
     const reasons = this.#reasons
     blocked.fill(0)
     for (const i of this.#land) blocked[i] = 1
+    for (const [i, c, m] of this.#shut) [channel[i], marked[i]] = [c, m]
+    this.#shut = []
     reasons.clear()
     for (const i of this.limited) if (!this.#passable.has(i) || !(marked[i] || channel[i] || this.fairways.maps(i))) reasons.add(i, 'restricted')
     const around = this.#around()
     for (const i of this.closed) {
       if (this.through || around.has(i)) reasons.add(i, 'restricted')
-      else blocked[i] = 1
+      else {
+        blocked[i] = 1
+        // marks beside it open none (off Amsterdam Centraal); kept for the last resort, which goes through
+        if (channel[i] || marked[i]) this.#shut.push([i, channel[i]!, marked[i]!])
+        channel[i] = marked[i] = 0
+      }
     }
     const reach = radius / cellM + 0.5
     for (const { x, y } of radius ? this.#rocks.values() : []) {
@@ -198,8 +208,8 @@ export class Obstacles {
     const { grid } = this.#router
     const { width, height, cellM } = grid
     const cells = new Set<number>()
-    for (const { line, half } of this.channels) {
-      for (const [a, b, side] of [[line[1]!, line[0]!, half[0]!] as const, [line.at(-2)!, line.at(-1)!, half.at(-1)!] as const]) {
+    for (const { line, half, ends } of this.channels) {
+      for (const { from: a, to: b, half: side } of ends ?? [{ from: line[1]!, to: line[0]!, half: half[0]! }, { from: line.at(-2)!, to: line.at(-1)!, half: half.at(-1)! }]) {
         const f = AHEAD_M / (distances([a, b])[1]! || 1)
         const end: [number, number] = [b[0] + (b[0] - a[0]) * f, b[1] + (b[1] - a[1]) * f]
         const reach = Math.max(side, 1.25 * cellM)
@@ -218,6 +228,79 @@ export class Obstacles {
     return cells
   }
 
+  /** Cells between marks in prohibited areas: closed all the same (`block`), with what they were as a channel. */
+  #shut: [cell: number, channel: number, marked: number][] = []
+
+  /** The pieces of fairway known by their marks. */
+  #ways: (Omit<NamedLeg, 'of'> & { of?: string })[] = []
+
+  #network: { roads: Road[]; rows: Row[]; wings: Row[] } = { roads: [], rows: [], wings: [] }
+
+  /** The fairways as roads, the rows of marks along them, and what lies behind their pairs (network.ts). */
+  get network() {
+    return this.#network
+  }
+
+  #networkOf(marks: Lateral[], legs: Between[], named: NamedLeg[]): { roads: Road[]; rows: Row[]; wings: Row[] } {
+    const all = linked(legs, Infinity)
+    const roads: Road[] = all.map(({ line, half }) => ({ line, half }))
+    for (const l of named) {
+      const last = roads.at(-1), end = last?.line.at(-1)
+      if (last && end![0] === l.a[0] && end![1] === l.a[1]) {
+        last.line.push(l.b)
+        last.half.push(l.half)
+      } else roads.push({ line: [l.a, l.b], half: [l.half] })
+    }
+    for (const l of numberedLegs(marks, landIn(this.read))) roads.push({ line: [l.a, l.b], half: [l.half] })
+    return { roads, rows: all.flatMap((c) => c.edges.map(([a, b]): Row => [a.place, b.place])), wings: wingsOf(marks) }
+  }
+
+  /** The fairways followed from mark to mark, each as one line. */
+  get chains(): { line: [number, number][]; half: number; of?: string }[] {
+    const out: { line: [number, number][]; half: number; of?: string }[] = []
+    for (const w of this.#ways) {
+      if (!w.of) continue
+      const last = out.at(-1), end = last?.line.at(-1)
+      if (last && last.of === w.of && end![0] === w.a[0] && end![1] === w.a[1]) { last.line.push(w.b); last.half = Math.max(last.half, w.half) }
+      else out.push({ line: [w.a, w.b], half: w.half, of: w.of })
+    }
+    return [...out, ...this.channels.map((c) => ({ line: c.line, half: Math.max(...c.half) }))]
+  }
+
+  /** How much of a line outside of every road is too shallow (m): between the marks they count more than the chart's depth. */
+  shallowOffRoads(line: [number, number][], shallow: (p: [number, number]) => boolean): number {
+    const legs = this.#network.roads.flatMap((r) => r.half.map((half, k) => ({ a: r.line[k]!, b: r.line[k + 1]!, half })))
+    let sum = 0
+    line.slice(1).forEach((b, k) => {
+      const a = line[k]!, m = distances([a, b])[1]!, n = Math.max(1, Math.ceil(m / 30))
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] as [number, number]
+        if (shallow(p) && !legs.some((l) => nearestOn(l.a, l.b, p).off <= l.half + 30)) sum += m / n
+      }
+    })
+    return sum
+  }
+
+  /** How much of a line lies in them (m). */
+  inFairwaysM(line: [number, number][]): number {
+    const step = 40
+    const boxes = this.#ways.map((w) => ({ ...w, far: w.half + 20 }))
+    let sum = 0
+    line.slice(1).forEach((b, k) => {
+      const a = line[k]!, m = distances([a, b])[1]!, n = Math.max(1, Math.ceil(m / step))
+      const near = boxes.filter((w) => {
+        const [latM, lonM] = perDegree(w.a[1])
+        return Math.min(a[0], b[0]) <= Math.max(w.a[0], w.b[0]) + w.far / lonM && Math.max(a[0], b[0]) >= Math.min(w.a[0], w.b[0]) - w.far / lonM
+          && Math.min(a[1], b[1]) <= Math.max(w.a[1], w.b[1]) + w.far / latM && Math.max(a[1], b[1]) >= Math.min(w.a[1], w.b[1]) - w.far / latM
+      })
+      for (let i = 0; near.length && i < n; i++) {
+        const t = (i + 0.5) / n, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] as [number, number]
+        if (near.some((w) => nearestOn(w.a, w.b, p).off <= w.far)) sum += m / n
+      }
+    })
+    return sum
+  }
+
   /** Opens the cells between the marks, on the legs where the depths are coarse and show no way for this draft. */
   #open(): void {
     const { grid, channel, beside, marked } = this.#router
@@ -225,8 +308,31 @@ export class Obstacles {
     channel.fill(0)
     beside.fill(0)
     marked.fill(0)
+    this.#shut = []
     const inside = new Uint8Array(beside.length)
-    for (const { line, half } of this.channels) {
+    const { walls } = this.#router
+    /** Nor is water behind the two marks of a colour beside it. */
+    const behindMarks = (x: number, y: number, a: [number, number], b: [number, number], t: number, edge: [Lateral, Lateral] | undefined) => {
+      if (!edge) return false
+      const [p, q, r] = [grid.positionOf(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t), grid.positionOf(...edge[0].place), grid.positionOf(...edge[1].place)]
+      const side = (u: { x: number; y: number }) => (r.x - q.x) * (u.y - q.y) - (r.y - q.y) * (u.x - q.x)
+      return side(p) * side({ x: x + 0.5, y: y + 0.5 }) < 0
+    }
+    /** Water behind a breakwater is none of the fairway in front of it (La Rochelle). */
+    const behindWall = (x: number, y: number, a: [number, number], b: [number, number], t: number) => {
+      if (!walls.count) return false
+      const p = grid.positionOf(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+      return walls.crossed(x + 0.5, y + 0.5, p.x, p.y)
+    }
+    const land = landIn(this.read)
+    /** Whether the land lies at a cell or between it and the fairway's middle: islands in a wide fairway (Haugesund). */
+    const ashore = (i: number, a: [number, number], b: [number, number], t: number) => {
+      const from = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] as [number, number], to = grid.placeOf(i)
+      const n = Math.max(1, Math.ceil(distances([from, to])[1]! / 20))
+      for (let k = n; k > 0; k--) if (land(from[0] + ((to[0] - from[0]) * k) / n, from[1] + ((to[1] - from[1]) * k) / n)) return true
+      return false
+    }
+    for (const { line, half, sides } of this.channels) {
       half.forEach((side, k) => {
         const [a, b] = [line[k]!, line[k + 1]!]
         // three quarters of a cell: a way without gaps, however narrow the channel
@@ -237,8 +343,9 @@ export class Obstacles {
         for (let y = Math.max(0, Math.floor(Math.min(p.y, q.y) - more)); y <= Math.min(height - 1, Math.max(p.y, q.y) + more); y++) {
           for (let x = Math.max(0, Math.floor(Math.min(p.x, q.x) - more)); x <= Math.min(width - 1, Math.max(p.x, q.x) + more); x++) {
             const i = y * width + x
-            const { off } = nearestOn(a, b, grid.placeOf(i))
+            const { off, t } = nearestOn(a, b, grid.placeOf(i))
             if (off <= reach) {
+              if (behindWall(x, y, a, b, t) || (off > 0.75 * cellM && (behindMarks(x, y, a, b, t, sides?.[k]) || ashore(i, a, b, t)))) continue
               cells.push(i)
               inside[i] = 1
               if (off <= Math.max(side * MIDDLE, 0.75 * cellM)) marked[i] = 1
@@ -248,7 +355,8 @@ export class Obstacles {
         if (cells.some((i) => grid.coarse[i] && this.#router.needsChannel(i))) for (const i of cells) if (grid.coarse[i] || !this.#router.needsChannel(i)) channel[i] = 1
       })
     }
-    for (const { a, b, half, byTurns } of this.#gates) {
+    for (const { a, b, half, byTurns, edge, ...g } of this.#gates) {
+      const shy = 'of' in g && distances([a, b])[1]! > NAMED_GAP_M
       const reach = Math.max(half * MIDDLE, 0.75 * cellM)
       const [p, q] = [grid.positionOf(a[0], a[1]), grid.positionOf(b[0], b[1])]
       const more = reach / cellM + 1
@@ -257,7 +365,11 @@ export class Obstacles {
           const cell = y * width + x
           // where a fine survey shows enough water, marks that stand by turns are no reason to leave the straight line (Markermeer)
           if (byTurns && !grid.coarse[cell]) continue
-          if (nearestOn(a, b, grid.placeOf(cell)).off <= reach) marked[cell] = 1
+          if (shy && this.#router.needsChannel(cell)) continue
+          // a fairway known by its marks counts more than the depths, but in open water it draws no line to it (the Vrouwezand, 2027-01-02); between shallows it does (the lagoon of Venice)
+          if (g.tri && this.#router.open(cell)) continue
+          const n = nearestOn(a, b, grid.placeOf(cell))
+          if (n.off <= reach && !behindWall(x, y, a, b, n.t) && (n.off <= 0.75 * cellM || (!behindMarks(x, y, a, b, n.t, edge) && !ashore(cell, a, b, n.t)))) marked[cell] = 1
         }
       }
     }
@@ -279,6 +391,25 @@ export class Obstacles {
       stack.push(i - 1, i + 1, i - width, i + width)
     }
     return found
+  }
+
+  /** The cells of the recommended tracks on the map: they lead close past marks on purpose (in to Esbjerg, between a red and a cardinal one 285 m apart; owner, 2027-01-01). */
+  #cellsOnTracks(): Set<number> {
+    if (this.#onTracks?.of === this.tracks.length) return this.#onTracks.cells
+    const { grid } = this.#router
+    const { width, height, cellM } = grid
+    const cells = new Set<number>()
+    const r = MARK_SIDE.track / cellM
+    for (const [a, b] of this.tracks) {
+      const [p, q] = [grid.positionOf(...a), grid.positionOf(...b)]
+      for (let y = Math.max(0, Math.floor(Math.min(p.y, q.y) - r)); y <= Math.min(height - 1, Math.max(p.y, q.y) + r); y++) {
+        for (let x = Math.max(0, Math.floor(Math.min(p.x, q.x) - r)); x <= Math.min(width - 1, Math.max(p.x, q.x) + r); x++) {
+          if (nearestOn(a, b, grid.placeOf(y * width + x)).off <= MARK_SIDE.track) cells.add(y * width + x)
+        }
+      }
+    }
+    this.#onTracks = { of: this.tracks.length, cells }
+    return cells
   }
 
   /** Inside the marks around a shoal, and in the quarter on a cardinal mark's dangerous side, out to `CARDINAL_SIDE_M` or land, it is dearer; where another mark is nearer, that one counts. Close to any mark a little on every side. */
@@ -303,12 +434,13 @@ export class Obstacles {
     const laterals = [...this.laterals.values()]
     const near = [...marks.map((m) => ({ ...m, room: ROOM_M.cardinal / cellM })), ...laterals.map((l) => ({ ...grid.positionOf(...l.place), room: (oppositeOf(l, laterals) ? ROOM_M.lateral : ROOM_M.fairway) / cellM }))]
     const beside = ROOM_M.lateral / cellM
+    const onTrack = this.#cellsOnTracks()
     for (const { room, ...m } of near) {
       for (let y = Math.max(0, Math.floor(m.y - room)); y <= Math.min(height - 1, m.y + room); y++) {
         for (let x = Math.max(0, Math.floor(m.x - room)); x <= Math.min(width - 1, m.x + room); x++) {
           const cell = y * width + x
           const off = Math.hypot(x + 0.5 - m.x, y + 0.5 - m.y)
-          if (off < (this.fairways.guides(cell) ? Math.min(room, beside) : room) && !marked[cell] && !open(cell)) reasons.add(cell, 'closeToMark')
+          if (off < (this.fairways.guides(cell) ? Math.min(room, beside) : room) && !marked[cell] && !open(cell) && !onTrack.has(cell)) reasons.add(cell, 'closeToMark')
         }
       }
     }
@@ -326,16 +458,21 @@ export class Obstacles {
         last = { x, y }
       }
     }
-    for (const { mark, away, width: fairway } of this.avoid.behind) {
+    for (const { mark, away, width: fairway, odd } of this.avoid.behind) {
       const at = grid.positionOf(...mark.place)
-      let last: { x: number; y: number } | null = null
-      for (let off = 0; off <= (fairway * MARK_SIDE.wider) / cellM; off += 0.3) {
-        const [x, y] = [Math.floor(at.x + away[0] * off), Math.floor(at.y - away[1] * off)]
-        const cell = y * width + x
-        // up to land, or another channel beside
-        if (x < 0 || y < 0 || x >= width || y >= height || this.#land.has(cell) || (off > 1.5 && marked[cell])) break
-        for (const c of last && last.x !== x && last.y !== y ? [cell, last.y * width + x] : [cell]) reasons.add(c, 'behindMark')
-        last = { x, y }
+      // behind one found by the marks around it all of that side, or the line only slips past nearer to it (D 1 off Norderney)
+      const turns = odd ? [-1, -0.5, 0, 0.5, 1].map((k) => (k * ODD_MARK.fan * Math.PI) / 180) : [0]
+      for (const turn of turns) {
+        const [dx, dy] = [away[0] * Math.cos(turn) - away[1] * Math.sin(turn), away[0] * Math.sin(turn) + away[1] * Math.cos(turn)]
+        let last: { x: number; y: number } | null = null
+        for (let off = 0; off <= (fairway * MARK_SIDE.wider) / cellM; off += 0.3) {
+          const [x, y] = [Math.floor(at.x + dx * off), Math.floor(at.y - dy * off)]
+          const cell = y * width + x
+          // up to land, or another channel beside
+          if (x < 0 || y < 0 || x >= width || y >= height || this.#land.has(cell) || (!odd && off > 1.5 && marked[cell])) break
+          for (const c of last && last.x !== x && last.y !== y ? [cell, last.y * width + x] : [cell]) reasons.add(c, 'behindMark')
+          last = { x, y }
+        }
       }
     }
     for (const cell of this.avoid.edges) if (!marked[cell] && !open(cell)) reasons.add(cell, 'edge')
@@ -474,8 +611,13 @@ export class Obstacles {
     for (const l of lateralsIn(tiles)) this.laterals.set(l.place.map((v) => v.toFixed(5)).join(), l)
     for (const c of cardinalsIn(tiles)) this.cardinals.set(c.place.map((v) => v.toFixed(5)).join(), c)
     this.tracks.push(...tracksIn(tiles))
-    const channels = channelsIn(this.read)
-    const gates = [...gatesIn(this.read), ...alternatesIn(this.read).map((g) => ({ ...g, byTurns: true }))]
+    const marks = [...this.laterals.values()], onLand = landIn(this.read)
+    const legs = betweenMarks(marks, onLand), named = namedLegs(marks, onLand)
+    const channels = linked(legs, CHANNEL_HALF_M)
+    const wide = legs.filter((l) => l.half > CHANNEL_HALF_M)
+    this.#ways = [...named.filter((l) => distances([l.a, l.b])[1]! >= NAMED_GAP_M), ...legs]
+    this.#network = this.#networkOf(marks, legs, named)
+    const gates = [...wide.map((l) => ({ ...l, tri: true })), ...named.map((l) => ({ ...l, tri: true })), ...gatesIn(this.read), ...alternatesIn(this.read).map((g) => ({ ...g, byTurns: true }))]
     // from these tiles: those at zoom 11 leave out some of their buoys
     const rows = this.sport.size ? sportRowsIn(this.read, SEAMAP_ZOOM) : null
     const lanes = JSON.stringify(rows) !== JSON.stringify(this.#rowsKnown)
@@ -528,15 +670,24 @@ export class Obstacles {
   /**
    * Land too narrow to close cells: its edges are walls, as a breakwater's (Cherbourg, 2026-12-25: 3.6 km of stones 15 m wide,
    * on the map as land only). Only between waters the depths show, doubtful ones too (the mole of Hohe Düne, Warnemünde): along canals and in basins quays and piers are as narrow.
+   * Also the bank between such water and a canal's line, or a route left the canal over it just before the sea lock (Clachnaharry, 2027-01-02).
    */
   #thinLand(tiles: Tile[]): void {
     const { grid, walls } = this.#router
     const onLand = landIn(this.read)
     const at = (x: number, y: number) => onLand(...grid.placeAt(x, y))
     const beside = 1 / grid.cellM
+    /** 2: water the depths show, 1: water of no known depth, 0: none. */
     const water = (x: number, y: number) => {
       const cell = grid.cellAt(...grid.placeAt(x, y))
-      return cell >= 0 && grid.depth[cell] !== UNKNOWN && !shut(grid.depth[cell]!)
+      return cell < 0 || shut(grid.depth[cell]!) ? 0 : grid.depth[cell] === UNKNOWN ? 1 : 2
+    }
+    /** Between two such waters, or a canal's line on one side and any water on the other. */
+    const between = (x: number, y: number, n: { nx: number; ny: number }, off: number) => {
+      const [here, there] = [water(x - n.nx, y - n.ny), water(x + n.nx * (off + 1), y + n.ny * (off + 1))]
+      if (here === 2 && there === 2) return true
+      const side = this.#canals?.sideOf({ x, y }, n) ?? 0
+      return side < 0 ? there > 0 : side > 0 && here > 0
     }
     const waiting: [[number, number], [number, number]][] = []
     for (const [from, to] of [...this.#edges, ...tiles.flatMap(landEdgesIn)]) {
@@ -552,11 +703,10 @@ export class Obstacles {
         const land = sides.find((s) => s.land)
         // land on both sides: where a tile cuts it
         if (!land || sides.every((s) => s.land)) continue
-        if (!water(x - land.nx, y - land.ny)) continue
         const across = [THIN_LAND / 2, THIN_LAND].map((off) => ({ off, land: at(x + land.nx * off, y + land.ny * off) }))
         const open = across.find((s) => s.land === false)
         if (open) {
-          if (water(x + land.nx * (open.off + 1), y + land.ny * (open.off + 1))) walls.add({ x: a.x + (dx * k) / parts, y: a.y + (dy * k) / parts }, { x: a.x + (dx * (k + 1)) / parts, y: a.y + (dy * (k + 1)) / parts })
+          if (between(x, y, land, open.off)) walls.add({ x: a.x + (dx * k) / parts, y: a.y + (dy * k) / parts }, { x: a.x + (dx * (k + 1)) / parts, y: a.y + (dy * (k + 1)) / parts })
         } else if (across.some((s) => s.land === null)) unknown = true
       }
       if (unknown) waiting.push([from, to])
